@@ -1,0 +1,3949 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>后室逃生 - Level 0</title>
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --panel: #111;
+            --border: #333;
+            --text: #c8c8c8;
+            --accent: #4CAF50;
+            --danger: #ff4444;
+            --warning: #ffaa00;
+            --info: #4488cc;
+            --gold: #d4a017;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+        body {
+            font-family: 'Courier New', 'Menlo', 'Consolas', monospace;
+            background-color: #000;
+            color: var(--text);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            position: fixed;
+            touch-action: manipulation;
+            -webkit-overflow-scrolling: none;
+        }
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+            position: relative;
+            background: #000;
+        }
+        #game-area {
+            flex: 1 1 52vh;
+            position: relative;
+            overflow: hidden;
+            border-bottom: 2px solid var(--border);
+            background-color: #000;
+            min-height: 260px;
+            cursor: crosshair;
+        }
+        #game-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            display: block;
+            z-index: 1;
+        }
+        #light-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 3;
+            background: radial-gradient(circle at var(--lx, 50%) var(--ly, 50%),
+                    transparent 0%,
+                    rgba(0, 0, 0, 0.55) 18%,
+                    rgba(0, 0, 0, 0.82) 35%,
+                    rgba(0, 0, 0, 0.96) 52%,
+                    rgba(0, 0, 0, 1) 70%);
+            transition: background 0.08s ease-out, opacity 0.3s ease;
+        }
+        #blind-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 4;
+            background: rgba(0, 0, 0, 0.92);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        #blind-overlay.active {
+            opacity: 1;
+        }
+        #info-control-area {
+            display: flex;
+            flex-direction: row;
+            height: 44vh;
+            min-height: 280px;
+            max-height: 420px;
+            background: #000;
+        }
+        #status-area {
+            flex: 7;
+            display: flex;
+            flex-direction: column;
+            padding: 6px 8px;
+            border-right: 1px solid var(--border);
+            overflow: hidden;
+            min-width: 0;
+        }
+        #control-area {
+            flex: 3;
+            display: flex;
+            flex-direction: column;
+            padding: 6px 8px;
+            justify-content: center;
+            align-items: center;
+            min-width: 0;
+        }
+        #health-container {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-bottom: 4px;
+            padding: 5px 7px;
+            background-color: var(--panel);
+            border: 1px solid #333;
+            border-radius: 4px;
+            font-size: 12px;
+            min-height: 28px;
+        }
+        #health-container>span:first-child {
+            color: #aaa;
+            margin-right: 3px;
+            white-space: nowrap;
+        }
+        #health-display {
+            display: inline-flex;
+            flex-wrap: wrap;
+            gap: 1px;
+        }
+        .health-icon {
+            font-size: 13px;
+            line-height: 1;
+        }
+        .health-icon.dim {
+            opacity: 0.25;
+            filter: grayscale(0.6);
+        }
+        #status-effects {
+            display: inline-flex;
+            flex-wrap: wrap;
+            gap: 3px;
+            margin-left: 4px;
+        }
+        .status-tag {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 9px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            animation: pulse-tag 0.8s ease-in-out infinite;
+        }
+        .status-tag.invincible {
+            background: rgba(30, 100, 200, 0.55);
+            color: #8ac4ff;
+            border: 1px solid #4488cc;
+        }
+        .status-tag.immune {
+            background: rgba(0, 140, 40, 0.5);
+            color: #6f6;
+            border: 1px solid #3a3;
+        }
+        .status-tag.shield {
+            background: rgba(180, 140, 0, 0.5);
+            color: #ffd700;
+            border: 1px solid #d4a017;
+        }
+        .status-tag.disguise {
+            background: rgba(140, 20, 20, 0.5);
+            color: #f88;
+            border: 1px solid #a33;
+        }
+        .status-tag.speed-boost {
+            background: rgba(0, 100, 140, 0.5);
+            color: #8cf;
+            border: 1px solid #48c;
+        }
+        .status-tag.speed-slow {
+            background: rgba(100, 60, 0, 0.5);
+            color: #fa0;
+            border: 1px solid #a60;
+        }
+        .status-tag.bleed {
+            background: rgba(140, 0, 0, 0.55);
+            color: #f44;
+            border: 1px solid #c00;
+        }
+        .status-tag.global-light {
+            background: rgba(200, 180, 50, 0.5);
+            color: #ffe;
+            border: 1px solid #cc0;
+        }
+        .status-tag.blind {
+            background: rgba(0, 0, 0, 0.8);
+            color: #888;
+            border: 1px solid #555;
+        }
+        .status-tag.boss-fight {
+            background: rgba(200, 30, 30, 0.6);
+            color: #f88;
+            border: 1px solid #f44;
+        }
+        .status-tag.skateboard {
+            background: rgba(0, 120, 80, 0.5);
+            color: #0f8;
+            border: 1px solid #0a6;
+        }
+        .status-tag.boss-sleeping {
+            background: rgba(80, 60, 120, 0.5);
+            color: #c8b8f0;
+            border: 1px solid #88a;
+        }
+        .status-tag.stink {
+            background: rgba(100, 60, 0, 0.6);
+            color: #db0;
+            border: 1px solid #860;
+        }
+        .status-tag.repel {
+            background: rgba(80, 40, 0, 0.6);
+            color: #f90;
+            border: 1px solid #a50;
+        }
+        .status-tag.difficulty {
+            animation: none;
+            background: rgba(60, 60, 80, 0.7);
+            color: #ddd;
+            border: 1px solid #666;
+            font-size: 10px;
+            letter-spacing: 1px;
+        }
+        @keyframes pulse-tag {
+            0%,
+            100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.6;
+            }
+        }
+        #inventory-container {
+            flex: 1;
+            margin-bottom: 4px;
+            padding: 5px 7px;
+            background-color: var(--panel);
+            border: 1px solid #333;
+            border-radius: 4px;
+            overflow-y: auto;
+            max-height: 95px;
+            min-height: 42px;
+        }
+        #inventory-title {
+            font-size: 11px;
+            color: #888;
+            margin-bottom: 4px;
+            letter-spacing: 1px;
+        }
+        #inventory-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 3px;
+        }
+        .inv-slot {
+            aspect-ratio: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #1a1a1a;
+            border: 1px solid #3a3a3a;
+            border-radius: 3px;
+            font-size: 16px;
+            cursor: pointer;
+            position: relative;
+            transition: border-color 0.15s, box-shadow 0.15s;
+            min-width: 0;
+        }
+        .inv-slot.selected {
+            border-color: var(--accent);
+            box-shadow: 0 0 6px rgba(76, 175, 80, 0.5);
+            background-color: #1a2a1a;
+        }
+        .inv-slot.equipped {
+            border-color: #0f8;
+            box-shadow: 0 0 6px rgba(0, 255, 120, 0.5);
+            background-color: #0a1a0a;
+        }
+        .inv-slot .slot-emoji {
+            pointer-events: none;
+            line-height: 1;
+        }
+        .inv-count {
+            position: absolute;
+            bottom: 1px;
+            right: 2px;
+            font-size: 8px;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.75);
+            border-radius: 2px;
+            padding: 0 3px;
+            pointer-events: none;
+            line-height: 1.2;
+        }
+        .inv-slot.empty {
+            opacity: 0.4;
+            cursor: default;
+        }
+        #teleport-area {
+            margin-bottom: 3px;
+            padding: 3px 5px;
+            background-color: var(--panel);
+            border: 1px solid #333;
+            border-radius: 4px;
+            min-height: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 3px;
+            align-items: center;
+            font-size: 9px;
+        }
+        #teleport-area>span {
+            color: #888;
+            white-space: nowrap;
+        }
+        .teleport-btn {
+            padding: 3px 7px;
+            background-color: #1c1c1c;
+            border: 1px solid #5a3a8a;
+            border-radius: 4px;
+            color: #c8b0f0;
+            font-size: 9px;
+            cursor: pointer;
+            font-family: inherit;
+            white-space: nowrap;
+            transition: background-color 0.1s;
+            min-height: 22px;
+        }
+        .teleport-btn:active {
+            background-color: #3a2a5a;
+        }
+        .teleport-btn.on-cooldown {
+            opacity: 0.45;
+            border-color: #444;
+            color: #777;
+            cursor: not-allowed;
+        }
+        #notification-container {
+            flex: 1;
+            margin-bottom: 4px;
+            padding: 5px 7px;
+            background-color: var(--panel);
+            border: 1px solid #333;
+            border-radius: 4px;
+            overflow-y: auto;
+            max-height: 75px;
+            min-height: 32px;
+            font-size: 10px;
+            line-height: 1.4;
+        }
+        .notif {
+            margin-bottom: 2px;
+            padding: 2px 4px;
+            border-radius: 2px;
+            word-break: break-word;
+            animation: fadeInNotif 0.2s ease-out;
+        }
+        @keyframes fadeInNotif {
+            from {
+                opacity: 0;
+                transform: translateY(-4px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .notif-info {
+            background: rgba(30, 30, 50, 0.5);
+            color: #bcc;
+        }
+        .notif-warning {
+            background: rgba(80, 50, 0, 0.5);
+            color: #fc0;
+        }
+        .notif-danger {
+            background: rgba(90, 0, 0, 0.5);
+            color: #f66;
+        }
+        .notif-success {
+            background: rgba(0, 50, 0, 0.5);
+            color: #6f6;
+        }
+        .notif-highlight {
+            background: rgba(60, 30, 80, 0.6);
+            color: #f9f;
+            font-weight: bold;
+        }
+        #hint-container {
+            padding: 4px 7px;
+            background-color: var(--panel);
+            border: 1px solid #333;
+            border-radius: 4px;
+            font-size: 9px;
+            color: #666;
+            line-height: 1.4;
+            min-height: 22px;
+        }
+        #virtual-controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 5px;
+            width: 140px;
+            height: 140px;
+            margin: 0 auto 10px;
+        }
+        .ctrl-btn {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #1c1c1c;
+            border: 2px solid #3a3a3a;
+            border-radius: 8px;
+            font-size: 19px;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: background-color 0.08s, border-color 0.08s;
+            -webkit-tap-highlight-color: transparent;
+            color: #ddd;
+            position: relative;
+            overflow: hidden;
+            min-height: 36px;
+        }
+        .ctrl-btn:active,
+        .ctrl-btn.pressed {
+            background-color: #2a2a2a;
+            border-color: #5a5a5a;
+        }
+        #btn-up {
+            grid-column: 2;
+            grid-row: 1;
+        }
+        #btn-left {
+            grid-column: 1;
+            grid-row: 2;
+        }
+        #btn-down {
+            grid-column: 2;
+            grid-row: 3;
+        }
+        #btn-right {
+            grid-column: 3;
+            grid-row: 2;
+        }
+        #btn-interact {
+            grid-column: 3;
+            grid-row: 1;
+            font-size: 15px;
+        }
+        #btn-inventory {
+            grid-column: 1;
+            grid-row: 1;
+            font-size: 15px;
+        }
+        #btn-use {
+            grid-column: 2;
+            grid-row: 2;
+            font-size: 15px;
+        }
+        #action-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px;
+            width: 100%;
+            max-width: 280px;
+        }
+        .action-btn {
+            flex: 1;
+            min-width: 50px;
+            padding: 8px 4px;
+            background-color: #1c1c1c;
+            border: 2px solid #3a3a3a;
+            border-radius: 8px;
+            color: #ccc;
+            font-size: 11px;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: background-color 0.08s;
+            font-family: inherit;
+            letter-spacing: 0.5px;
+            min-height: 38px;
+        }
+        .action-btn:active {
+            background-color: #2a2a2a;
+        }
+        .action-btn.active-toggle {
+            border-color: #0f8;
+            color: #0f8;
+            background-color: #0a1a0a;
+        }
+        .action-btn.settings-btn {
+            border-color: #666;
+            color: #ccc;
+            font-size: 13px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.85);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            padding: 15px;
+        }
+        .modal.show {
+            display: flex;
+        }
+        .modal-content {
+            background-color: #141414;
+            border: 2px solid #444;
+            border-radius: 8px;
+            padding: 18px;
+            width: 92%;
+            max-width: 500px;
+            max-height: 82vh;
+            overflow-y: auto;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.7);
+        }
+        .modal-title {
+            font-size: 18px;
+            margin-bottom: 12px;
+            color: #e0e0e0;
+            text-align: center;
+            letter-spacing: 1px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+        }
+        .modal-text {
+            font-size: 13px;
+            line-height: 1.6;
+            margin-bottom: 16px;
+            color: #aaa;
+        }
+        .modal-text ul {
+            padding-left: 18px;
+            margin: 6px 0;
+        }
+        .modal-text li {
+            margin-bottom: 4px;
+        }
+        .modal-text .password-hint {
+            color: #ff3333;
+            font-size: 22px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            text-align: center;
+            display: block;
+            margin: 8px 0;
+            text-shadow: 0 0 12px rgba(255, 0, 0, 0.7);
+        }
+        .modal-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .modal-btn {
+            padding: 10px 18px;
+            background-color: #2a2a2a;
+            border: 1px solid #555;
+            border-radius: 5px;
+            color: #e0e0e0;
+            font-size: 14px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: background-color 0.1s;
+            white-space: nowrap;
+        }
+        .modal-btn:active {
+            background-color: #3a3a3a;
+        }
+        .modal-btn.primary {
+            border-color: var(--accent);
+            color: #8f8;
+        }
+        .modal-btn.danger-btn {
+            border-color: #c00;
+            color: #f66;
+        }
+        #password-input {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            align-items: center;
+            margin: 12px 0;
+            flex-wrap: wrap;
+        }
+        #password-input input {
+            width: 120px;
+            padding: 8px 12px;
+            background: #1a1a1a;
+            border: 2px solid #555;
+            border-radius: 5px;
+            color: #fff;
+            font-size: 18px;
+            font-family: inherit;
+            text-align: center;
+            letter-spacing: 6px;
+            outline: none;
+        }
+        #password-input input:focus {
+            border-color: var(--accent);
+        }
+        .settings-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 8px 0;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .settings-row label {
+            color: #ccc;
+            font-size: 13px;
+            min-width: 80px;
+        }
+        .settings-row input[type="range"] {
+            flex: 1;
+            min-width: 80px;
+            accent-color: #4CAF50;
+        }
+        .settings-row .range-val {
+            color: #aaa;
+            font-size: 11px;
+            min-width: 35px;
+            text-align: right;
+        }
+        .settings-toggle {
+            padding: 6px 14px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 12px;
+            border: 2px solid #555;
+            background: #1a1a1a;
+            color: #ccc;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .settings-toggle.on {
+            border-color: #4CAF50;
+            color: #4CAF50;
+            background: #0a1a0a;
+        }
+        .settings-toggle.off {
+            border-color: #c00;
+            color: #f66;
+            background: #1a0a0a;
+        }
+        .diff-select {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            justify-content: center;
+        }
+        .diff-option {
+            padding: 6px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 11px;
+            border: 2px solid #444;
+            background: #1a1a1a;
+            color: #aaa;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .diff-option.selected {
+            border-color: #4CAF50;
+            color: #4CAF50;
+            background: #0a1a0a;
+        }
+        .diff-option.easy-diff {
+            border-color: #88cc88;
+        }
+        .diff-option.hard-diff {
+            border-color: #cc4444;
+        }
+        .diff-option.extreme-diff {
+            border-color: #ff2222;
+            color: #f88;
+        }
+        .leaderboard-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+            margin: 8px 0;
+        }
+        .leaderboard-table th,
+        .leaderboard-table td {
+            padding: 5px 8px;
+            border: 1px solid #333;
+            text-align: center;
+        }
+        .leaderboard-table th {
+            background: #1a1a1a;
+            color: #ccc;
+        }
+        .leaderboard-table tr:nth-child(even) {
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .leaderboard-table .rank-1 {
+            color: #ffd700;
+        }
+        .leaderboard-table .rank-2 {
+            color: #c0c0c0;
+        }
+        .leaderboard-table .rank-3 {
+            color: #cd7f32;
+        }
+        select.diff-filter {
+            padding: 6px 10px;
+            background: #1a1a1a;
+            border: 1px solid #555;
+            color: #ccc;
+            border-radius: 4px;
+            font-family: inherit;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        @media (max-width: 768px) {
+            #game-area {
+                flex: 1 1 46vh;
+                min-height: 220px;
+            }
+            #info-control-area {
+                flex-direction: row;
+                height: 50vh;
+                min-height: 320px;
+                max-height: none;
+            }
+            #status-area {
+                flex: 7;
+                border-right: 1px solid var(--border);
+                border-bottom: none;
+                padding: 4px 5px;
+            }
+            #control-area {
+                flex: 3;
+                padding: 4px 5px;
+                justify-content: center;
+            }
+            #virtual-controls {
+                width: 115px;
+                height: 115px;
+                gap: 4px;
+                margin-bottom: 6px;
+            }
+            .ctrl-btn {
+                font-size: 16px;
+                border-radius: 8px;
+                min-height: 32px;
+            }
+            #btn-interact,
+            #btn-inventory,
+            #btn-use {
+                font-size: 13px;
+            }
+            .action-btn {
+                min-height: 36px;
+                font-size: 10px;
+                padding: 6px 2px;
+                min-width: 40px;
+            }
+            #inventory-container {
+                max-height: 65px;
+            }
+            #notification-container {
+                max-height: 55px;
+            }
+            #hint-container {
+                font-size: 8px;
+            }
+            #health-container {
+                font-size: 10px;
+                padding: 3px 5px;
+                min-height: 24px;
+            }
+            .health-icon {
+                font-size: 11px;
+            }
+            .inv-slot {
+                font-size: 14px;
+            }
+        }
+        @media (max-width: 380px) {
+            #virtual-controls {
+                width: 95px;
+                height: 95px;
+                gap: 3px;
+            }
+            .ctrl-btn {
+                font-size: 14px;
+                min-height: 28px;
+                border-radius: 6px;
+            }
+            #btn-interact,
+            #btn-inventory,
+            #btn-use {
+                font-size: 11px;
+            }
+            #status-area {
+                padding: 3px 4px;
+            }
+            #control-area {
+                padding: 3px 4px;
+            }
+            .action-btn {
+                min-height: 30px;
+                font-size: 9px;
+                padding: 4px 2px;
+                min-width: 35px;
+            }
+            #inventory-container {
+                max-height: 50px;
+            }
+            #notification-container {
+                max-height: 40px;
+            }
+            .inv-slot {
+                font-size: 12px;
+            }
+            .inv-count {
+                font-size: 7px;
+            }
+        }
+        @media (min-width: 769px) {
+            .ctrl-btn:hover {
+                background-color: #252525;
+                border-color: #4a4a4a;
+            }
+            .action-btn:hover {
+                background-color: #252525;
+            }
+            .modal-btn:hover {
+                background-color: #3a3a3a;
+            }
+            .teleport-btn:hover {
+                background-color: #3a2a5a;
+            }
+            .settings-toggle:hover {
+                background-color: #252525;
+            }
+            .diff-option:hover {
+                background-color: #252525;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="game-area">
+            <canvas id="game-canvas"></canvas>
+            <div id="light-overlay"></div>
+            <div id="blind-overlay"></div>
+        </div>
+        <div id="info-control-area">
+            <div id="status-area">
+                <div id="health-container">
+                    <span>生命:</span>
+                    <span id="health-display"></span>
+                    <span id="status-effects"></span>
+                </div>
+                <div id="teleport-area"><span>💟传送:</span></div>
+                <div id="inventory-container">
+                    <div id="inventory-title">🎒 背包 (点击选中 | 双击使用)</div>
+                    <div id="inventory-grid"></div>
+                </div>
+                <div id="notification-container"></div>
+                <div id="hint-container">
+                    ⌨️ 移动:方向键/WASD | 交互:E | 使用:空格 | 背包:I &nbsp;|&nbsp; 📱 虚拟按键操作
+                </div>
+            </div>
+            <div id="control-area">
+                <div id="virtual-controls">
+                    <button id="btn-up" class="ctrl-btn" aria-label="上">↑</button>
+                    <button id="btn-left" class="ctrl-btn" aria-label="左">←</button>
+                    <button id="btn-down" class="ctrl-btn" aria-label="下">↓</button>
+                    <button id="btn-right" class="ctrl-btn" aria-label="右">→</button>
+                    <button id="btn-interact" class="ctrl-btn" aria-label="交互">📦</button>
+                    <button id="btn-inventory" class="ctrl-btn" aria-label="背包">🎒</button>
+                    <button id="btn-use" class="ctrl-btn" aria-label="使用">💉</button>
+                </div>
+                <div id="action-buttons">
+                    <button id="btn-skateboard-toggle" class="action-btn" style="display:none;">🛹取下</button>
+                    <button id="btn-settings" class="action-btn settings-btn">⚙️设置</button>
+                    <button id="btn-tutorial" class="action-btn">📖说明</button>
+                    <button id="btn-restart" class="action-btn">🔄重开</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="loading-screen" style="position:fixed;top:0;left:0;width:100%;height:100%;background:#000;display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:1000;">
+        <div style="width:45px;height:45px;border:4px solid #333;border-top:4px solid #4CAF50;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
+        <div style="font-size:16px;color:#ccc;margin-top:16px;letter-spacing:2px;">加载后室中...</div>
+    </div>
+    <style>
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+
+    <div id="note-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-title">📜 发现的纸条</div>
+            <div id="note-content" class="modal-text"></div>
+            <div class="modal-buttons">
+                <button id="note-close" class="modal-btn primary">关闭</button>
+            </div>
+        </div>
+    </div>
+    <div id="password-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-title">📠 加密宝箱</div>
+            <div class="modal-text" style="text-align:center;">
+                <p>🔒 这个宝箱需要<strong>4位数密码</strong>才能打开！</p>
+                <p style="font-size:11px;color:#888;">提示：或许某张纸条上写着密码...</p>
+            </div>
+            <div id="password-input">
+                <input type="text" id="pw-field" maxlength="4" placeholder="0000" inputmode="numeric" pattern="[0-9]*">
+            </div>
+            <div class="modal-buttons">
+                <button id="pw-submit" class="modal-btn primary">🔓 解锁</button>
+                <button id="pw-cancel" class="modal-btn">取消</button>
+            </div>
+        </div>
+    </div>
+    <div id="respawn-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-title">💀 选择复活点</div>
+            <div id="respawn-options" class="modal-text" style="text-align:center;"></div>
+            <div class="modal-buttons">
+                <button id="respawn-cancel" class="modal-btn">放弃 (游戏结束)</button>
+            </div>
+        </div>
+    </div>
+    <div id="gameover-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-title" id="gameover-title">游戏结束</div>
+            <div id="gameover-stats" class="modal-text" style="text-align:center;"></div>
+            <div class="modal-buttons">
+                <button id="gameover-restart" class="modal-btn primary">重新开始</button>
+                <button id="gameover-next-diff" class="modal-btn" style="display:none;">进入下一难度</button>
+            </div>
+        </div>
+    </div>
+    <div id="tutorial-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-title">📖 后室逃生 - 游戏说明</div>
+            <div class="modal-text">
+                <p><strong>🏚️ 背景:</strong> 深夜加班触碰故障显示器，穿越进后室Level 0——无尽的发黄走廊，嗡鸣不断。</p>
+                <p><strong>🎯 目标:</strong> 收集<strong>5把钥匙🔑</strong>自动合成<strong>出口钥匙🗝</strong>，找到地图边缘的<strong>出口大门🚪</strong>逃离。<strong>Boss在你获得出口钥匙后才会苏醒！</strong></p>
+                <p><strong>❤️ 生命:</strong> 初始因难度而异，上限因难度而异。归零且无复活点则游戏结束。</p>
+                <p><strong>🤍 复活点:</strong> 地图5处，消耗<strong>1金币💰</strong>点亮，死亡后可选择复活(恢复3❤️+10秒无敌)。</p>
+                <p><strong>👻 鬼魂:</strong> 巡逻中7格内发现玩家追击。生命值因难度而异。</p>
+                <p><strong>👽 Boss:</strong> 地图中心<strong>休眠中</strong>。获得出口钥匙后苏醒，15格范围攻击，1.25x移速追击。</p>
+                <p><strong>👾 活体怪物:</strong> 攻击+<strong>失明10秒</strong>。</p>
+                <p><strong>🦠 移动病毒:</strong> 接触触发减速或流血15秒。</p>
+                <p><strong>💩 大便:</strong> 使用后活体远离5×5范围20秒，但玩家获得<strong>臭晕</strong>debuff(0.8x移速)。</p>
+                <p><strong>🎒 道具:</strong> 注射器💉、药片💊、红包🧧、金币💰、枪械🔫、纸条📜、宝箱📦、饺子🥟、星光✨、血滴🩸、骷髅召唤器💀、真爱之吻💋、冰块🧊、滑板🛹、解毒剂🥛、加密宝箱📠、大便💩</p>
+                <p><strong>💟 传送点:</strong> 全图3个，消耗2💰点亮，冷却30秒。(部分难度禁用)</p>
+                <p><strong>⚠️ 难度阶梯:</strong> Lv.-1(简单) ~ Lv.6(极限)，可在设置中切换。</p>
+            </div>
+            <div class="modal-buttons">
+                <button id="tutorial-close" class="modal-btn primary">开始游戏</button>
+            </div>
+        </div>
+    </div>
+    <div id="settings-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-title">⚙️ 设置</div>
+            <div class="modal-text">
+                <div class="settings-row">
+                    <label>🎮 难度等级:</label>
+                </div>
+                <div class="diff-select" id="diff-select-group">
+                </div>
+                <div class="settings-row" style="margin-top:10px;">
+                    <label>🔄 自动进入下一难度:</label>
+                    <button id="toggle-auto-next" class="settings-toggle off">关闭</button>
+                </div>
+                <div class="settings-row">
+                    <label>🎵 背景音乐:</label>
+                    <input type="range" id="music-volume" min="0" max="100" value="40" step="5">
+                    <span class="range-val" id="music-vol-val">40%</span>
+                </div>
+                <div class="settings-row">
+                    <label>🔔 音效音量:</label>
+                    <input type="range" id="sfx-volume" min="0" max="100" value="60" step="5">
+                    <span class="range-val" id="sfx-vol-val">60%</span>
+                </div>
+                <div class="settings-row">
+                    <label>💾 自动保存:</label>
+                    <button id="toggle-auto-save" class="settings-toggle on">开启</button>
+                </div>
+                <div class="settings-row">
+                    <label>🗑️ 清除数据:</label>
+                    <button id="btn-clear-data" class="modal-btn danger-btn">清除所有数据</button>
+                </div>
+                <div class="settings-row">
+                    <label>🏆 排行榜:</label>
+                    <button id="btn-open-leaderboard" class="modal-btn">查看排行榜</button>
+                </div>
+            </div>
+            <div class="modal-buttons">
+                <button id="settings-close" class="modal-btn primary">关闭</button>
+            </div>
+        </div>
+    </div>
+    <div id="leaderboard-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-title">🏆 排行榜</div>
+            <div class="modal-text" style="text-align:center;">
+                <label style="color:#ccc;">选择难度:</label>
+                <select id="lb-diff-filter" class="diff-filter">
+                    <option value="-1">Lv.-1 简单</option>
+                    <option value="1" selected>Lv.1 默认</option>
+                    <option value="2">Lv.2</option>
+                    <option value="3">Lv.3</option>
+                    <option value="4">Lv.4</option>
+                    <option value="5">Lv.5</option>
+                    <option value="6">Lv.6 极限</option>
+                </select>
+                <div id="leaderboard-table-container" style="overflow-x:auto;margin-top:10px;"></div>
+            </div>
+            <div class="modal-buttons">
+                <button id="leaderboard-close" class="modal-btn primary">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <audio id="bg-music" loop preload="none" crossorigin="anonymous"
+    src="https://cdn.pixabay.com/audio/2022/03/10/audio_c8c8a8c8c8.mp3"
+    onerror="this.src='https://assets.mixkit.co/active_storage/sfx/2957/2957-preview.mp3';this.onerror=null;">
+</audio>
+<audio id="sfx-click" preload="auto" crossorigin="anonymous"
+src="https://cdn.pixabay.com/audio/2022/03/15/audio_d8d8d8d8d8.mp3"
+onerror="this.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';this.onerror=null;">
+</audio>
+<audio id="sfx-pickup" preload="auto" crossorigin="anonymous"
+src="https://cdn.pixabay.com/audio/2022/03/15/audio_e8e8e8e8e8.mp3"
+onerror="this.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';this.onerror=null;">
+</audio>
+<audio id="sfx-danger" preload="auto" crossorigin="anonymous"
+src="https://cdn.pixabay.com/audio/2022/03/15/audio_f8f8f8f8f8.mp3"
+onerror="this.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';this.onerror=null;">
+</audio>
+
+<script>
+    (function() {
+        const STORAGE_KEY_SETTINGS = 'backrooms_settings_v2';
+        const STORAGE_KEY_SAVE = 'backrooms_save_v2';
+        const STORAGE_KEY_LEADERBOARD_PREFIX = 'backrooms_lb_v2_';
+
+        function loadSettings() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
+                if (raw) return JSON.parse(raw);
+            } catch (e) {}
+            return {
+                difficultyLevel: 1,
+                autoNextLevel: false,
+                musicVolume: 40,
+                sfxVolume: 60,
+                autoSave: true,
+            };
+        }
+
+        function saveSettings(s) {
+            try {
+                localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(s));
+            } catch (e) {}
+        }
+
+        function loadLeaderboard(diff) {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_LEADERBOARD_PREFIX + diff);
+                if (raw) return JSON.parse(raw);
+            } catch (e) {}
+            return [];
+        }
+
+        function saveLeaderboard(diff, entries) {
+            try {
+                const trimmed = entries.slice(0, 50);
+                localStorage.setItem(STORAGE_KEY_LEADERBOARD_PREFIX + diff, JSON.stringify(trimmed));
+            } catch (e) {}
+        }
+
+        function addLeaderboardEntry(diff, entry) {
+            const entries = loadLeaderboard(diff);
+            entries.push(entry);
+            entries.sort((a, b) => a.time - b.time);
+            saveLeaderboard(diff, entries);
+        }
+
+        function clearAllData() {
+            try {
+                const keys = Object.keys(localStorage).filter(k => k.startsWith('backrooms_'));
+                keys.forEach(k => localStorage.removeItem(k));
+            } catch (e) {}
+        }
+
+        function playSfx(audioId) {
+            try {
+                const el = document.getElementById(audioId);
+                if (el && el.readyState >= 2) {
+                    const clone = el.cloneNode();
+                    clone.volume = (Game.settings.sfxVolume || 60) / 100;
+                    clone.play().catch(() => {});
+                    setTimeout(() => { clone.remove(); }, 1000);
+                }
+            } catch (e) {}
+        }
+
+        const Game = {
+            settings: loadSettings(),
+            state: {
+                isRunning: false,
+                isPaused: false,
+                playerX: 0,
+                playerY: 0,
+                health: 5,
+                maxHealth: 10,
+                inventory: [],
+                selectedSlot: -1,
+                keysCollected: 0,
+                totalKeys: 5,
+                exploredTiles: new Set(),
+                respawnPoints: [],
+                activeRespawns: [],
+                entities: [],
+                items: [],
+                map: [],
+                mapWidth: 100,
+                mapHeight: 100,
+                viewRange: 10,
+                isInvincible: false,
+                invincibleTime: 0,
+                isImmuneToGhosts: false,
+                immuneTime: 0,
+                isShielded: false,
+                shieldTime: 0,
+                gameStartTime: 0,
+                gameTime: 0,
+                exitX: -1,
+                exitY: -1,
+                moveDirection: { dx: 0, dy: 0 },
+                directionState: { up: false, down: false, left: false, right: false },
+                moveIntervalId: null,
+                ghostMoveTimer: 0,
+                bossAwakened: false,
+                hasExitKey: false,
+                speedBoostTime: 0,
+                virusEffectTime: 0,
+                virusEffectType: null,
+                virusBleedAccum: 0,
+                disguiseTime: 0,
+                globalLightTime: 0,
+                blindTime: 0,
+                skateboardActive: false,
+                bossFightTimer: 0,
+                bossFightRequired: 30,
+                teleportPoints: [],
+                encryptedChestPasswords: {},
+                repelTime: 0,
+                stinkTime: 0,
+                teleportDisabled: false,
+                respawnDisabled: false,
+                _lastNotifTime: 0,
+                _lastFrameTime: 0,
+                _pendingEncryptedChestIndex: undefined,
+                _saveDebounce: null,
+            },
+
+            config: {
+                tileSize: 20,
+                baseMoveCooldown: 80,
+                moveCooldown: 80,
+                lastMoveTime: 0,
+                interactCooldown: 400,
+                lastInteractTime: 0,
+                useCooldown: 400,
+                lastUseTime: 0,
+                maxGhosts: 10,
+                ghostMoveInterval: 800,
+                notificationLimit: 25,
+                canvas: null,
+                ctx: null,
+                lightOverlay: null,
+                blindOverlay: null,
+                isMobile: false,
+                baseMoveIntervalMs: 90,
+                moveIntervalMs: 90,
+            },
+
+            getDifficultyConfig() {
+                const lv = this.settings.difficultyLevel;
+                const configs = {
+                    '-1': {
+                        name: 'Lv.-1 简单',
+                        maxHealth: 10,
+                        startHealth: 10,
+                        wallProb: 0.03,
+                        floor2Prob: 0.08,
+                        maxGhosts: 6,
+                        initialGhosts: 1,
+                        initialMonsters: 1,
+                        bossHp: 40,
+                        bossAttackDmg: 1.5,
+                        bossAttackInterval: 3,
+                        bossBaseMoveCd: 0.8,
+                        ghostHp: 10,
+                        viewRange: 12,
+                        teleportDisabled: false,
+                        respawnDisabled: false,
+                        spawnOverrides: {
+                            chest: 18,
+                            pill: 15,
+                            injector: 6,
+                            ice: 10,
+                            poop: 10,
+                            coin: 25,
+                            redpacket: 20,
+                            dumpling: 12,
+                            starlight: 5,
+                            blood: 5,
+                            gun: 3,
+                            love_kiss: 3,
+                            skull_summoner: 2,
+                            skateboard: 2,
+                            antidote: 5,
+                            note: 16,
+                            virus: 2,
+                        },
+                    },
+                    '1': {
+                        name: 'Lv.1 默认',
+                        maxHealth: 10,
+                        startHealth: 5,
+                        wallProb: 0.06,
+                        floor2Prob: 0.16,
+                        maxGhosts: 10,
+                        initialGhosts: 3,
+                        initialMonsters: 3,
+                        bossHp: 50,
+                        bossAttackDmg: 2,
+                        bossAttackInterval: 3,
+                        bossBaseMoveCd: 0.64,
+                        ghostHp: 15,
+                        viewRange: 10,
+                        teleportDisabled: false,
+                        respawnDisabled: false,
+                        spawnOverrides: null,
+                    },
+                    '2': {
+                        name: 'Lv.2',
+                        maxHealth: 10,
+                        startHealth: 5,
+                        wallProb: 0.07,
+                        floor2Prob: 0.14,
+                        maxGhosts: 10,
+                        initialGhosts: 4,
+                        initialMonsters: 3,
+                        bossHp: 50,
+                        bossAttackDmg: 2,
+                        bossAttackInterval: 3,
+                        bossBaseMoveCd: 0.64,
+                        ghostHp: 15,
+                        viewRange: 10,
+                        teleportDisabled: false,
+                        respawnDisabled: false,
+                        spawnOverrides: {
+                            chest: 6,
+                            pill: 6,
+                            ice: 3,
+                            coin: 15,
+                            redpacket: 12,
+                            dumpling: 6,
+                            starlight: 2,
+                            blood: 2,
+                            gun: 1,
+                            love_kiss: 1,
+                            skull_summoner: 1,
+                            skateboard: 1,
+                            antidote: 2,
+                            note: 12,
+                            virus: 6,
+                            poop: 3,
+                        },
+                    },
+                    '3': {
+                        name: 'Lv.3',
+                        maxHealth: 7,
+                        startHealth: 7,
+                        wallProb: 0.07,
+                        floor2Prob: 0.14,
+                        maxGhosts: 12,
+                        initialGhosts: 5,
+                        initialMonsters: 4,
+                        bossHp: 55,
+                        bossAttackDmg: 2.5,
+                        bossAttackInterval: 2.5,
+                        bossBaseMoveCd: 0.58,
+                        ghostHp: 16,
+                        viewRange: 10,
+                        teleportDisabled: false,
+                        respawnDisabled: false,
+                        spawnOverrides: {
+                            pill: 4,
+                            injector: 1,
+                            virus: 10,
+                            skull_summoner: 0,
+                            ice: 0,
+                            coin: 12,
+                            redpacket: 10,
+                            dumpling: 4,
+                            starlight: 2,
+                            blood: 2,
+                            gun: 1,
+                            love_kiss: 1,
+                            skateboard: 1,
+                            antidote: 2,
+                            note: 10,
+                            chest: 5,
+                            poop: 3,
+                        },
+                    },
+                    '4': {
+                        name: 'Lv.4',
+                        maxHealth: 10,
+                        startHealth: 5,
+                        wallProb: 0.08,
+                        floor2Prob: 0.13,
+                        maxGhosts: 12,
+                        initialGhosts: 6,
+                        initialMonsters: 5,
+                        bossHp: 55,
+                        bossAttackDmg: 2.5,
+                        bossAttackInterval: 2.5,
+                        bossBaseMoveCd: 0.56,
+                        ghostHp: 17,
+                        viewRange: 10,
+                        teleportDisabled: true,
+                        respawnDisabled: false,
+                        spawnOverrides: {
+                            pill: 8,
+                            injector: 3,
+                            note: 14,
+                            chest: 8,
+                            encrypted_chest: 3,
+                            coin: 0,
+                            redpacket: 0,
+                            dumpling: 0,
+                            starlight: 0,
+                            blood: 0,
+                            gun: 0,
+                            love_kiss: 0,
+                            skull_summoner: 0,
+                            ice: 0,
+                            skateboard: 0,
+                            antidote: 0,
+                            virus: 0,
+                            poop: 0,
+                        },
+                    },
+                    '5': {
+                        name: 'Lv.5',
+                        maxHealth: 5,
+                        startHealth: 5,
+                        wallProb: 0.12,
+                        floor2Prob: 0.10,
+                        maxGhosts: 14,
+                        initialGhosts: 8,
+                        initialMonsters: 6,
+                        bossHp: 60,
+                        bossAttackDmg: 2.8,
+                        bossAttackInterval: 2,
+                        bossBaseMoveCd: 0.50,
+                        ghostHp: 20,
+                        viewRange: 9,
+                        teleportDisabled: true,
+                        respawnDisabled: true,
+                        spawnOverrides: {
+                            pill: 6,
+                            injector: 2,
+                            coin: 0,
+                            redpacket: 0,
+                            dumpling: 0,
+                            starlight: 0,
+                            blood: 0,
+                            gun: 0,
+                            love_kiss: 0,
+                            skull_summoner: 0,
+                            ice: 0,
+                            skateboard: 0,
+                            antidote: 0,
+                            note: 0,
+                            chest: 0,
+                            encrypted_chest: 0,
+                            virus: 0,
+                            poop: 0,
+                        },
+                    },
+                    '6': {
+                        name: 'Lv.6 极限',
+                        maxHealth: 3,
+                        startHealth: 3,
+                        wallProb: 0.15,
+                        floor2Prob: 0.07,
+                        maxGhosts: 20,
+                        initialGhosts: 20,
+                        initialMonsters: 20,
+                        bossHp: 75,
+                        bossAttackDmg: 3,
+                        bossAttackInterval: 1,
+                        bossBaseMoveCd: 0.40,
+                        ghostHp: 22,
+                        viewRange: 7,
+                        teleportDisabled: true,
+                        respawnDisabled: true,
+                        spawnOverrides: {
+                            pill: 5,
+                            injector: 0,
+                            coin: 0,
+                            redpacket: 0,
+                            dumpling: 0,
+                            starlight: 0,
+                            blood: 0,
+                            gun: 0,
+                            love_kiss: 0,
+                            skull_summoner: 0,
+                            ice: 0,
+                            skateboard: 0,
+                            antidote: 0,
+                            note: 0,
+                            chest: 0,
+                            encrypted_chest: 0,
+                            virus: 20,
+                            poop: 0,
+                        },
+                    },
+                };
+                return configs[String(lv)] || configs['1'];
+            },
+
+            getDifficultyName() {
+                return this.getDifficultyConfig().name;
+            },
+
+            init() {
+                console.log('[后室逃生] 初始化...');
+                this.config.isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+                    navigator.userAgent);
+                this.config.canvas = document.getElementById('game-canvas');
+                this.config.ctx = this.config.canvas.getContext('2d');
+                this.config.lightOverlay = document.getElementById('light-overlay');
+                this.config.blindOverlay = document.getElementById('blind-overlay');
+                this.resizeCanvas();
+                this.initEvents();
+                this.initInventoryGrid();
+                this.applyDifficultyToState();
+                this.generateMap();
+                this.generateGameObjects();
+                this.updateHealthDisplay();
+                this.updateLightPosition();
+                this.updateTeleportUI();
+                this.updateDifficultyTag();
+                this.updateSettingsUI();
+                this.tryLoadSave();
+                setTimeout(() => {
+                    const ls = document.getElementById('loading-screen');
+                    if (ls) ls.style.display = 'none';
+                    if (!this.state.isRunning) {
+                        this.showTutorial();
+                    }
+                    this.tryStartMusic();
+                }, 800);
+            },
+
+            applyDifficultyToState() {
+                const dc = this.getDifficultyConfig();
+                this.state.maxHealth = dc.maxHealth;
+                this.state.health = dc.startHealth;
+                this.state.viewRange = dc.viewRange;
+                this.state.teleportDisabled = dc.teleportDisabled;
+                this.state.respawnDisabled = dc.respawnDisabled;
+                this.config.maxGhosts = dc.maxGhosts;
+                if (this.state.health > this.state.maxHealth) this.state.health = this.state.maxHealth;
+            },
+
+            updateDifficultyTag() {
+                const se = document.getElementById('status-effects');
+                const existing = se.querySelector('.status-tag.difficulty');
+                if (existing) existing.remove();
+                const tag = document.createElement('span');
+                tag.className = 'status-tag difficulty';
+                tag.textContent = this.getDifficultyName();
+                se.insertBefore(tag, se.firstChild);
+            },
+
+            resizeCanvas() {
+                const area = document.getElementById('game-area');
+                if (!area) return;
+                const w = area.clientWidth;
+                const h = area.clientHeight;
+                if (w > 0 && h > 0) {
+                    this.config.canvas.width = w;
+                    this.config.canvas.height = h;
+                }
+                this.updateLightPosition();
+            },
+
+            getSpeedMultiplier() {
+                let mult = 1.0;
+                if (this.state.speedBoostTime > 0) mult *= 1.5;
+                if (this.state.skateboardActive) mult *= 1.5;
+                if (this.state.virusEffectType === 'slow' && this.state.virusEffectTime > 0) mult *= 0.5;
+                if (this.state.stinkTime > 0) mult *= 0.8;
+                if (this.state.bossAwakened) mult *= 1.20;
+                return Math.max(0.25, mult);
+            },
+
+            updateMoveTimings() {
+                const sm = this.getSpeedMultiplier();
+                const newCooldown = Math.max(25, Math.floor(this.config.baseMoveCooldown / sm));
+                const newIntervalMs = Math.max(30, Math.floor(this.config.baseMoveIntervalMs / sm));
+                if (this.config.moveCooldown !== newCooldown || this.config.moveIntervalMs !== newIntervalMs) {
+                    this.config.moveCooldown = newCooldown;
+                    this.config.moveIntervalMs = newIntervalMs;
+                    if (this.state.moveIntervalId) {
+                        this.stopContinuousMove();
+                        this.startContinuousMove();
+                    }
+                }
+            },
+
+            hasAnyDirection() {
+                const ds = this.state.directionState;
+                return ds.up || ds.down || ds.left || ds.right;
+            },
+
+            updateMoveDirection() {
+                const ds = this.state.directionState;
+                this.state.moveDirection = {
+                    dx: (ds.right ? 1 : 0) - (ds.left ? 1 : 0),
+                    dy: (ds.down ? 1 : 0) - (ds.up ? 1 : 0),
+                };
+            },
+
+            initEvents() {
+                window.addEventListener('resize', () => this.resizeCanvas());
+                document.addEventListener('keydown', (e) => this.handleKeyDown(e));
+                document.addEventListener('keyup', (e) => this.handleKeyUp(e));
+                this.bindDirectionButton('btn-up', 'up');
+                this.bindDirectionButton('btn-down', 'down');
+                this.bindDirectionButton('btn-left', 'left');
+                this.bindDirectionButton('btn-right', 'right');
+                document.getElementById('btn-interact').addEventListener('click', () => { this.interact();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-interact').addEventListener('touchend', (e) => { e.preventDefault();
+                    this.interact();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-use').addEventListener('click', () => { this.useSelectedItem();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-use').addEventListener('touchend', (e) => { e.preventDefault();
+                    this.useSelectedItem();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-inventory').addEventListener('click', () => { this
+                        .toggleInventoryHighlight();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-inventory').addEventListener('touchend', (e) => { e.preventDefault();
+                    this.toggleInventoryHighlight();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-tutorial').addEventListener('click', () => { this.showTutorial();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-restart').addEventListener('click', () => { this.restartGame();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-settings').addEventListener('click', () => { this.showSettings();
+                    playSfx('sfx-click'); });
+                document.getElementById('btn-skateboard-toggle').addEventListener('click', () => { this
+                        .toggleSkateboard();
+                    playSfx('sfx-click'); });
+                document.getElementById('note-close').addEventListener('click', () => this.hideNote());
+                document.getElementById('tutorial-close').addEventListener('click', () => this.hideTutorial());
+                document.getElementById('respawn-cancel').addEventListener('click', () => this.handleRespawnCancel());
+                document.getElementById('gameover-restart').addEventListener('click', () => { this
+                    .handleGameoverRestart();
+                    playSfx('sfx-click'); });
+                document.getElementById('gameover-next-diff').addEventListener('click', () => { this
+                    .handleGameoverNextDiff();
+                    playSfx('sfx-click'); });
+                document.getElementById('pw-submit').addEventListener('click', () => this.submitPassword());
+                document.getElementById('pw-cancel').addEventListener('click', () => this.hidePasswordModal());
+                document.getElementById('pw-field').addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') this.submitPassword();
+                });
+                document.getElementById('settings-close').addEventListener('click', () => this.hideSettings());
+                document.getElementById('toggle-auto-next').addEventListener('click', () => this
+            .toggleAutoNextLevel());
+                document.getElementById('toggle-auto-save').addEventListener('click', () => this.toggleAutoSave());
+                document.getElementById('btn-clear-data').addEventListener('click', () => this.confirmClearData());
+                document.getElementById('btn-open-leaderboard').addEventListener('click', () => this
+                    .showLeaderboard());
+                document.getElementById('leaderboard-close').addEventListener('click', () => this.hideLeaderboard());
+                document.getElementById('lb-diff-filter').addEventListener('change', () => this
+            .refreshLeaderboardTable());
+                document.getElementById('music-volume').addEventListener('input', (e) => this.updateMusicVolume(e));
+                document.getElementById('sfx-volume').addEventListener('input', (e) => this.updateSfxVolume(e));
+                document.addEventListener('touchmove', function(e) {
+                    if (e.target.closest('#game-area') || e.target.closest('#virtual-controls') || e.target
+                        .closest('#action-buttons')) {
+                        e.preventDefault();
+                    }
+                }, { passive: false });
+                document.addEventListener('pointerup', (e) => {
+                    if (!this.state.isRunning) return;
+                    const btn = e.target.closest('.ctrl-btn');
+                    if (!btn) this.resetAllDirections();
+                });
+                document.addEventListener('pointercancel', (e) => {
+                    if (!this.state.isRunning) return;
+                    this.resetAllDirections();
+                });
+                this.updateSettingsUI();
+            },
+
+            resetAllDirections() {
+                const ds = this.state.directionState;
+                if (ds.up || ds.down || ds.left || ds.right) {
+                    ds.up = false;
+                    ds.down = false;
+                    ds.left = false;
+                    ds.right = false;
+                    this.updateMoveDirection();
+                    this.stopContinuousMove();
+                    document.querySelectorAll('.ctrl-btn.pressed').forEach(b => b.classList.remove('pressed'));
+                }
+            },
+
+            bindDirectionButton(id, dir) {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                const startMove = (e) => {
+                    if (!this.state.isRunning || this.state.isPaused) return;
+                    e.preventDefault();
+                    if (e.pointerId !== undefined) { try { btn.setPointerCapture(e.pointerId); } catch (
+                        ex) {} }
+                    this.state.directionState[dir] = true;
+                    this.updateMoveDirection();
+                    this.updateMoveTimings();
+                    this.startContinuousMove();
+                    btn.classList.add('pressed');
+                };
+                const stopMove = (e) => {
+                    e.preventDefault();
+                    this.state.directionState[dir] = false;
+                    this.updateMoveDirection();
+                    btn.classList.remove('pressed');
+                    if (!this.hasAnyDirection()) this.stopContinuousMove();
+                };
+                btn.addEventListener('pointerdown', startMove);
+                btn.addEventListener('pointerup', stopMove);
+                btn.addEventListener('pointercancel', stopMove);
+                btn.addEventListener('lostpointercapture', stopMove);
+                btn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    if (!this.state.isRunning || this.state.isPaused) return;
+                    this.state.directionState[dir] = true;
+                    this.updateMoveDirection();
+                    this.updateMoveTimings();
+                    this.startContinuousMove();
+                    btn.classList.add('pressed');
+                }, { passive: false });
+                btn.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    this.state.directionState[dir] = false;
+                    this.updateMoveDirection();
+                    btn.classList.remove('pressed');
+                    if (!this.hasAnyDirection()) this.stopContinuousMove();
+                });
+                btn.addEventListener('touchcancel', (e) => {
+                    this.state.directionState[dir] = false;
+                    this.updateMoveDirection();
+                    btn.classList.remove('pressed');
+                    if (!this.hasAnyDirection()) this.stopContinuousMove();
+                });
+            },
+
+            startContinuousMove() {
+                if (this.state.moveIntervalId) return;
+                const interval = this.config.moveIntervalMs;
+                this.state.moveIntervalId = setInterval(() => {
+                    if (this.state.isRunning && !this.state.isPaused) {
+                        const { dx, dy } = this.state.moveDirection;
+                        if (dx !== 0 || dy !== 0) this.movePlayer(dx, dy);
+                    }
+                }, interval);
+            },
+
+            stopContinuousMove() {
+                if (this.state.moveIntervalId) {
+                    clearInterval(this.state.moveIntervalId);
+                    this.state.moveIntervalId = null;
+                }
+            },
+
+            handleKeyDown(e) {
+                if (!this.state.isRunning || this.state.isPaused) return;
+                const now = Date.now();
+                let handled = true;
+                this.updateMoveTimings();
+                switch (e.key) {
+                    case 'ArrowUp':
+                    case 'w':
+                    case 'W':
+                        if (now - this.config.lastMoveTime >= this.config.moveCooldown) { this.movePlayer(0, -1);
+                            this.config.lastMoveTime = now; }
+                        break;
+                    case 'ArrowDown':
+                    case 's':
+                    case 'S':
+                        if (now - this.config.lastMoveTime >= this.config.moveCooldown) { this.movePlayer(0, 1);
+                            this.config.lastMoveTime = now; }
+                        break;
+                    case 'ArrowLeft':
+                    case 'a':
+                    case 'A':
+                        if (now - this.config.lastMoveTime >= this.config.moveCooldown) { this.movePlayer(-1, 0);
+                            this.config.lastMoveTime = now; }
+                        break;
+                    case 'ArrowRight':
+                    case 'd':
+                    case 'D':
+                        if (now - this.config.lastMoveTime >= this.config.moveCooldown) { this.movePlayer(1, 0);
+                            this.config.lastMoveTime = now; }
+                        break;
+                    case 'e':
+                    case 'E':
+                        this.interact();
+                        playSfx('sfx-click');
+                        break;
+                    case ' ':
+                        this.useSelectedItem();
+                        playSfx('sfx-click');
+                        break;
+                    case 'i':
+                    case 'I':
+                        this.toggleInventoryHighlight();
+                        break;
+                    default:
+                        handled = false;
+                }
+                if (handled) e.preventDefault();
+            },
+
+            handleKeyUp(e) {},
+
+            toggleInventoryHighlight() {
+                const inv = document.getElementById('inventory-container');
+                inv.style.opacity = inv.style.opacity === '0.3' ? '1' : '0.3';
+            },
+
+            toggleSkateboard() {
+                if (this.state.skateboardActive) {
+                    this.state.skateboardActive = false;
+                    this.updateMoveTimings();
+                    this.updateHealthDisplay();
+                    document.getElementById('btn-skateboard-toggle').classList.remove('active-toggle');
+                    document.getElementById('btn-skateboard-toggle').textContent = '🛹装上';
+                    this.addNotification('🛹 滑板已取下，速度恢复', 'info');
+                } else {
+                    this.state.skateboardActive = true;
+                    this.updateMoveTimings();
+                    this.updateHealthDisplay();
+                    document.getElementById('btn-skateboard-toggle').classList.add('active-toggle');
+                    document.getElementById('btn-skateboard-toggle').textContent = '🛹取下';
+                    this.addNotification('🛹 滑板已装上，永久1.5x速度！', 'success');
+                }
+                this.updateInventoryDisplay();
+                this.saveGame();
+            },
+
+            generateMap() {
+                const { mapWidth, mapHeight } = this.state;
+                const dc = this.getDifficultyConfig();
+                this.state.map = [];
+                for (let y = 0; y < mapHeight; y++) {
+                    this.state.map[y] = [];
+                    for (let x = 0; x < mapWidth; x++) {
+                        if (x === 0 || y === 0 || x === mapWidth - 1 || y === mapHeight - 1) {
+                            this.state.map[y][x] = 1;
+                        } else {
+                            const r = Math.random();
+                            if (r < dc.wallProb) this.state.map[y][x] = 1;
+                            else if (r < dc.wallProb + dc.floor2Prob) this.state.map[y][x] = 2;
+                            else this.state.map[y][x] = 0;
+                        }
+                    }
+                }
+                let ex, ey;
+                const sides = [
+                    { fx: () => Math.floor(Math.random() * (mapWidth - 2)) + 1, fy: () => 0 },
+                    { fx: () => mapWidth - 1, fy: () => Math.floor(Math.random() * (mapHeight - 2)) + 1 },
+                    { fx: () => Math.floor(Math.random() * (mapWidth - 2)) + 1, fy: () => mapHeight - 1 },
+                    { fx: () => 0, fy: () => Math.floor(Math.random() * (mapHeight - 2)) + 1 },
+                ];
+                const side = sides[Math.floor(Math.random() * 4)];
+                ex = side.fx();
+                ey = side.fy();
+                this.state.map[ey][ex] = 3;
+                this.state.exitX = ex;
+                this.state.exitY = ey;
+                let px, py;
+                let attempts = 0;
+                do {
+                    px = Math.floor(Math.random() * (mapWidth - 20)) + 10;
+                    py = Math.floor(Math.random() * (mapHeight - 20)) + 10;
+                    attempts++;
+                } while ((this.state.map[py][px] !== 0 || this.dist(px, py, ex, ey) < 40) && attempts < 5000);
+                if (attempts >= 5000) {
+                    for (let y = 5; y < mapHeight - 5; y++) {
+                        for (let x = 5; x < mapWidth - 5; x++) {
+                            if (this.state.map[y][x] === 0 && this.dist(x, y, ex, ey) >= 35) { px = x;
+                                py = y; break; }
+                        }
+                        if (px !== undefined) break;
+                    }
+                }
+                this.state.playerX = px;
+                this.state.playerY = py;
+                this.state.exploredTiles = new Set();
+                this.updateExploredArea();
+            },
+
+            dist(x1, y1, x2, y2) {
+                return Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+            },
+
+            generateGameObjects() {
+                this.state.items = [];
+                this.state.entities = [];
+                this.state.respawnPoints = [];
+                this.state.activeRespawns = [];
+                this.state.teleportPoints = [];
+                this.state.encryptedChestPasswords = {};
+                const dc = this.getDifficultyConfig();
+                const { mapWidth, mapHeight } = this.state;
+                if (!dc.respawnDisabled) {
+                    for (let i = 0; i < 5; i++) {
+                        const pos = this.findEmptyPosition(20, [this.state.playerX, this.state.playerY], null, 8);
+                        if (pos) this.state.respawnPoints.push({ x: pos.x, y: pos.y, active: false });
+                    }
+                }
+                if (!dc.teleportDisabled) {
+                    for (let i = 0; i < 3; i++) {
+                        const pos = this.findEmptyPosition(15, [this.state.playerX, this.state.playerY], null, 10);
+                        if (pos) this.state.teleportPoints.push({ x: pos.x, y: pos.y, active: false, cooldown: 0,
+                            name: `传送点${i+1}` });
+                    }
+                }
+                const keyPositions = [];
+                for (let i = 0; i < 5; i++) {
+                    const pos = this.findEmptyPosition(25, [this.state.playerX, this.state.playerY], keyPositions,
+                    10);
+                    if (pos) { keyPositions.push(pos);
+                        this.state.items.push({ type: 'key', emoji: '🔑', x: pos.x, y: pos.y, id: i }); }
+                }
+                const bx = Math.floor(mapWidth / 2);
+                const by = Math.floor(mapHeight / 2);
+                if (this.state.map[by][bx] === 1) this.state.map[by][bx] = 0;
+                this.state.entities.push({
+                    type: 'boss',
+                    emoji: '👽',
+                    x: bx,
+                    y: by,
+                    hp: dc.bossHp,
+                    maxHp: dc.bossHp,
+                    attackCooldown: 0,
+                    warnTimer: 0,
+                    moveCooldown: 0,
+                    baseMoveCooldown: dc.bossBaseMoveCd,
+                    attackDmg: dc.bossAttackDmg,
+                    attackInterval: dc.bossAttackInterval,
+                    dmgAccum: 0,
+                    frozen: 0,
+                    sleeping: true,
+                });
+                const spawnOverrides = dc.spawnOverrides || {};
+                const defaultSpawns = {
+                    injector: 3,
+                    pill: 10,
+                    redpacket: 15,
+                    coin: 20,
+                    gun: 2,
+                    note: 14,
+                    chest: 10,
+                    dumpling: 8,
+                    starlight: 3,
+                    blood: 3,
+                    virus: 5,
+                    skull_summoner: 1,
+                    love_kiss: 2,
+                    ice: 5,
+                    skateboard: 1,
+                    antidote: 3,
+                    poop: 5,
+                };
+                const spawnMap = { ...defaultSpawns, ...spawnOverrides };
+                for (const [type, count] of Object.entries(spawnMap)) {
+                    if (count > 0) {
+                        const emojiMap = {
+                            injector: '💉',
+                            pill: '💊',
+                            redpacket: '🧧',
+                            coin: '💰',
+                            gun: '🔫',
+                            note: '📜',
+                            chest: '📦',
+                            dumpling: '🥟',
+                            starlight: '✨',
+                            blood: '🩸',
+                            virus: '🦠',
+                            skull_summoner: '💀',
+                            love_kiss: '💋',
+                            ice: '🧊',
+                            skateboard: '🛹',
+                            antidote: '🥛',
+                            poop: '💩',
+                        };
+                        this.spawnItemsRandom(type, emojiMap[type] || '❓', count);
+                    }
+                }
+                this.spawnEncryptedChests(spawnOverrides.encrypted_chest !== undefined ? spawnOverrides
+                    .encrypted_chest : 2);
+                this.spawnMonsters(dc.initialMonsters);
+                this.spawnGhosts(dc.initialGhosts);
+                this.assignPasswordNotes();
+                this.state.bossAwakened = false;
+                this.state.hasExitKey = false;
+                this.state.speedBoostTime = 0;
+                this.state.virusEffectTime = 0;
+                this.state.virusEffectType = null;
+                this.state.virusBleedAccum = 0;
+                this.state.disguiseTime = 0;
+                this.state.globalLightTime = 0;
+                this.state.blindTime = 0;
+                this.state.isShielded = false;
+                this.state.shieldTime = 0;
+                this.state.skateboardActive = false;
+                this.state.bossFightTimer = 0;
+                this.state.repelTime = 0;
+                this.state.stinkTime = 0;
+                this.state.directionState = { up: false, down: false, left: false, right: false };
+                this.state.moveDirection = { dx: 0, dy: 0 };
+                document.getElementById('btn-skateboard-toggle').style.display = 'none';
+                document.getElementById('btn-skateboard-toggle').classList.remove('active-toggle');
+                document.getElementById('btn-skateboard-toggle').textContent = '🛹取下';
+                this.config.blindOverlay.classList.remove('active');
+            },
+
+            spawnEncryptedChests(count) {
+                const fixedPasswords = ['5379', '9528'];
+                for (let i = 0; i < count; i++) {
+                    const pos = this.findEmptyPosition(15, [this.state.playerX, this.state.playerY], null, 12);
+                    if (pos) {
+                        const pw = i < fixedPasswords.length ? fixedPasswords[i] : String(Math.floor(1000 + Math
+                            .random() * 9000));
+                        const chestId = `enc_chest_${i}`;
+                        this.state.encryptedChestPasswords[chestId] = pw;
+                        this.state.items.push({ type: 'encrypted_chest', emoji: '📠', x: pos.x, y: pos.y,
+                            chestId, opened: false, password: pw });
+                    }
+                }
+            },
+
+            spawnMonsters(count) {
+                for (let i = 0; i < count; i++) {
+                    const pos = this.findEmptyPosition(15, [this.state.playerX, this.state.playerY], null, 8);
+                    if (pos) {
+                        this.state.entities.push({
+                            type: 'monster',
+                            emoji: '👾',
+                            x: pos.x,
+                            y: pos.y,
+                            hp: 5,
+                            maxHp: 5,
+                            patrolX: pos.x,
+                            patrolY: pos.y,
+                            state: 'patrol',
+                            targetX: null,
+                            targetY: null,
+                            attackCooldown: 0,
+                            moveCooldown: 0,
+                            attackDmg: 0.5,
+                            attackInterval: 1,
+                            dmgAccum: 0,
+                            frozen: 0,
+                        });
+                    }
+                }
+            },
+
+            assignPasswordNotes() {
+                const noteItems = this.state.items.filter(it => it.type === 'note');
+                const encChests = this.state.items.filter(it => it.type === 'encrypted_chest');
+                if (noteItems.length >= 2 && encChests.length >= 2) {
+                    for (let i = 0; i < Math.min(2, encChests.length); i++) {
+                        const pw = encChests[i].password;
+                        const noteIdx = noteItems[i];
+                        if (noteIdx && !noteIdx.content) {
+                            noteIdx.content = this.generatePasswordNote(pw, i + 1);
+                            noteIdx.isPasswordNote = true;
+                            noteIdx.password = pw;
+                            noteIdx.chestId = encChests[i].chestId;
+                        }
+                    }
+                }
+                for (const note of noteItems) {
+                    if (!note.content) note.content = this.generateNoteContent();
+                }
+            },
+
+            generatePasswordNote(password, num) {
+                const ordinals = ['第一个', '第二个'];
+                const ord = ordinals[num - 1] || `第${num}个`;
+                const hints = [
+                    `据说神秘的加密密码箱📠内有丰富的物资，可是需要4位数密码。\n但我好像知道${ord}密码箱的密码是：\n<span class="password-hint">${password}</span>\n记好了，别告诉别人！`,
+                    `我在走廊尽头发现了一个加密宝箱📠，上面有一个数字锁。\n幸运的是，我在附近找到了密码：\n<span class="password-hint">${password}</span>\n这应该是${ord}加密宝箱的密码。`,
+                ];
+                return hints[Math.floor(Math.random() * hints.length)];
+            },
+
+            findEmptyPosition(minDistFromPlayer, playerPos, occupiedList, minDistBetween) {
+                const { mapWidth, mapHeight } = this.state;
+                let attempts = 0;
+                while (attempts < 300) {
+                    const x = Math.floor(Math.random() * (mapWidth - 4)) + 2;
+                    const y = Math.floor(Math.random() * (mapHeight - 4)) + 2;
+                    if (this.state.map[y][x] !== 0) { attempts++; continue; }
+                    if (this.dist(x, y, playerPos[0], playerPos[1]) < minDistFromPlayer) { attempts++; continue; }
+                    if (x === this.state.exitX && y === this.state.exitY) { attempts++; continue; }
+                    if (occupiedList && occupiedList.some(p => this.dist(x, y, p.x, p.y) < (minDistBetween || 5))) {
+                        attempts++;
+                        continue;
+                    }
+                    const allOccupied = [...this.state.items, ...this.state.entities, ...this.state.respawnPoints, ...
+                        this.state.teleportPoints
+                    ];
+                    if (allOccupied.some(o => o.x === x && o.y === y)) { attempts++; continue; }
+                    return { x, y };
+                }
+                return null;
+            },
+
+            spawnItemsRandom(type, emoji, maxCount) {
+                const { mapWidth, mapHeight } = this.state;
+                let count = 0;
+                let attempts = 0;
+                while (count < maxCount && attempts < maxCount * 40) {
+                    const x = Math.floor(Math.random() * (mapWidth - 4)) + 2;
+                    const y = Math.floor(Math.random() * (mapHeight - 4)) + 2;
+                    attempts++;
+                    if (this.state.map[y][x] !== 0) continue;
+                    if (this.dist(x, y, this.state.playerX, this.state.playerY) < 6) continue;
+                    if (x === this.state.exitX && y === this.state.exitY) continue;
+                    const allObj = [...this.state.items, ...this.state.entities, ...this.state.respawnPoints, ...this
+                        .state.teleportPoints
+                    ];
+                    if (allObj.some(o => o.x === x && o.y === y)) continue;
+                    const itemObj = { type, emoji, x, y };
+                    if (type === 'note') itemObj.content = this.generateNoteContent();
+                    if (type === 'chest') itemObj.opened = false;
+                    if (type === 'encrypted_chest') continue;
+                    this.state.items.push(itemObj);
+                    count++;
+                }
+            },
+
+            spawnGhosts(count) {
+                const dc = this.getDifficultyConfig();
+                const currentGhosts = this.state.entities.filter(e => e.type === 'ghost').length;
+                const toSpawn = Math.min(count, dc.maxGhosts - currentGhosts);
+                for (let i = 0; i < toSpawn; i++) {
+                    const pos = this.findEmptyPosition(12, [this.state.playerX, this.state.playerY], null, 6);
+                    if (pos) {
+                        this.state.entities.push({
+                            type: 'ghost',
+                            emoji: '👻',
+                            x: pos.x,
+                            y: pos.y,
+                            hp: dc.ghostHp,
+                            maxHp: dc.ghostHp,
+                            patrolX: pos.x,
+                            patrolY: pos.y,
+                            state: 'patrol',
+                            targetX: null,
+                            targetY: null,
+                            attackCooldown: 0,
+                            moveCooldown: 0,
+                            attackDmg: 1,
+                            attackInterval: 1,
+                            dmgAccum: 0,
+                            frozen: 0,
+                        });
+                    }
+                }
+            },
+
+            generateNoteContent() {
+                const notes = [
+                    '第一天：我听到了嗡嗡声，好像来自墙壁内部。这里没有尽头。',
+                    '警告：远离那些会移动的影子。它们会追你。',
+                    '我发现了一种发黄的液体，喝下后感觉好些了。但数量不多。',
+                    '地图中心有个巨大的东西在沉睡。据说只有拿到出口钥匙它才会苏醒。',
+                    '复活点可以用金币激活。死亡后你会从那里重新开始。',
+                    '枪械只能暂时驱散那些影子，对中心的怪物无效。',
+                    '宝箱里有补给，但有时会有陷阱，要小心。',
+                    '我找到了第一把钥匙，还差四把。出口在边缘某处。',
+                    '有些墙壁看起来是实的，但其实是幻觉。多试试不同的路。',
+                    '如果你看到这张纸条，我已经不在了。祝你好运。',
+                    '那些👾怪物会让人暂时失明，非常危险。',
+                    '传送点💟需要2个金币点亮。。。',
+                    '地图中心的Boss在休眠，先收集钥匙做好准备吧。',
+                    '听说加密宝箱的密码藏在某些纸条上，好像是5379？？？…',
+                    '听说加密宝箱的密码好像是9528？？？…',
+                    '有人发现了一种💩道具，能让活体远离，但自己也会被臭晕...',
+                ];
+                return notes[Math.floor(Math.random() * notes.length)];
+            },
+
+            updateExploredArea() {
+                const { playerX, playerY, viewRange, mapWidth, mapHeight } = this.state;
+                const sx = Math.max(0, playerX - viewRange);
+                const ex = Math.min(mapWidth - 1, playerX + viewRange);
+                const sy = Math.max(0, playerY - viewRange);
+                const ey = Math.min(mapHeight - 1, playerY + viewRange);
+                for (let y = sy; y <= ey; y++)
+                    for (let x = sx; x <= ex; x++)
+                        this.state.exploredTiles.add(`${x},${y}`);
+            },
+
+            updateLightPosition() {
+                const canvas = this.config.canvas;
+                const overlay = this.config.lightOverlay;
+                if (!canvas || !overlay || canvas.width <= 0 || canvas.height <= 0) return;
+                const ts = this.config.tileSize;
+                const { playerX, playerY, viewRange } = this.state;
+                const sx = Math.max(0, playerX - viewRange);
+                const sy = Math.max(0, playerY - viewRange);
+                const relX = playerX - sx;
+                const relY = playerY - sy;
+                const visibleCols = Math.min(this.state.mapWidth - 1, playerX + viewRange) - sx + 1;
+                const visibleRows = Math.min(this.state.mapHeight - 1, playerY + viewRange) - sy + 1;
+                const totalW = visibleCols * ts;
+                const totalH = visibleRows * ts;
+                const offsetX = (canvas.width - totalW) / 2;
+                const offsetY = (canvas.height - totalH) / 2;
+                const px = offsetX + relX * ts + ts / 2;
+                const py = offsetY + relY * ts + ts / 2;
+                const lx = (px / canvas.width) * 100;
+                const ly = (py / canvas.height) * 100;
+                overlay.style.setProperty('--lx', `${lx}%`);
+                overlay.style.setProperty('--ly', `${ly}%`);
+            },
+
+            movePlayer(dx, dy) {
+                if (!this.state.isRunning || this.state.isPaused) return false;
+                const nx = this.state.playerX + dx;
+                const ny = this.state.playerY + dy;
+                if (nx < 0 || nx >= this.state.mapWidth || ny < 0 || ny >= this.state.mapHeight) return false;
+                if (this.state.map[ny][nx] === 1) return false;
+                if (this.state.map[ny][nx] === 3) {
+                    if (this.state.hasExitKey) {
+                        if (this.state.bossAwakened && this.state.bossFightTimer > 0) {
+                            this.addNotification(
+                                `⚠️ 还需等待${Math.ceil(this.state.bossFightTimer)}秒才能逃离！Boss正在追击！`,
+                            'warning');
+                            return false;
+                        }
+                        this.winGame();
+                        return true;
+                    } else if (this.state.keysCollected >= this.state.totalKeys && !this.state.hasExitKey) {
+                        this.addNotification('需要出口钥匙🗝才能打开出口！钥匙应已自动合成。', 'warning');
+                        return false;
+                    } else {
+                        this.addNotification(`需要收集全部${this.state.totalKeys}把钥匙并合成出口钥匙🗝才能打开出口！`,
+                            'warning');
+                        return false;
+                    }
+                }
+                this.state.playerX = nx;
+                this.state.playerY = ny;
+                this.updateExploredArea();
+                this.updateLightPosition();
+                this.checkItemPickup();
+                this.checkRespawnPointStanding();
+                this.checkTeleportPointStanding();
+                this.checkEntityInteraction();
+                const dc = this.getDifficultyConfig();
+                if (Math.random() < 0.008 && this.state.entities.filter(e => e.type === 'ghost').length < dc
+                    .maxGhosts && !this.state.bossAwakened) {
+                    this.spawnGhosts(1);
+                }
+                if (Math.random() < 0.003 && this.state.entities.filter(e => e.type === 'monster').length < 25 && !
+                    this.state.bossAwakened) {
+                    this.spawnMonsters(1);
+                }
+                this.saveGame();
+                return true;
+            },
+
+            checkItemPickup() {
+                const { playerX, playerY } = this.state;
+                for (let i = this.state.items.length - 1; i >= 0; i--) {
+                    const item = this.state.items[i];
+                    if (item.x === playerX && item.y === playerY) {
+                        if (item.type === 'chest' && !item.opened) { this.addNotification(
+                                '踩在宝箱上，请使用交互键(E)打开', 'info'); continue; }
+                        if (item.type === 'encrypted_chest' && !item.opened) { this.addNotification(
+                                '踩在加密宝箱📠上，请使用交互键(E)输入密码', 'info'); continue; }
+                        if (item.type === 'chest' && item.opened) continue;
+                        if (item.type === 'encrypted_chest' && item.opened) continue;
+                        if (item.type === 'virus') { this.triggerVirusEffect(i); continue; }
+                        this.pickupItem(i);
+                    }
+                }
+            },
+
+            checkTeleportPointStanding() {
+                if (this.state.teleportDisabled) return;
+                const { playerX, playerY } = this.state;
+                for (const tp of this.state.teleportPoints) {
+                    if (tp.x === playerX && tp.y === playerY && !tp.active) {
+                        this.addNotification('💟 站在传送点上，相邻时按交互键(E)消耗2💰点亮', 'info');
+                        break;
+                    }
+                }
+            },
+
+            triggerVirusEffect(index) {
+                const virus = this.state.items[index];
+                if (!virus || virus.type !== 'virus') return;
+                this.state.items.splice(index, 1);
+                const effectType = Math.random() < 0.5 ? 'slow' : 'bleed';
+                this.state.virusEffectTime = 15;
+                this.state.virusEffectType = effectType;
+                this.state.virusBleedAccum = 0;
+                if (effectType === 'slow') {
+                    this.addNotification('🦠 感染活体病毒！移动速度减半，持续15秒！', 'danger');
+                } else {
+                    this.addNotification('🦠 感染活体病毒！持续流血(0.5❤️/秒)，持续15秒！', 'danger');
+                }
+                this.updateMoveTimings();
+                this.updateHealthDisplay();
+                this.saveGame();
+            },
+
+            pickupItem(index) {
+                const item = this.state.items[index];
+                if (!item) return;
+                if (item.type === 'chest' && !item.opened) { this.addNotification('宝箱需要交互打开', 'info'); return; }
+                if (item.type === 'encrypted_chest' && !item.opened) { this.addNotification('加密宝箱需要交互输入密码',
+                    'info'); return; }
+                if (item.type === 'virus') { this.triggerVirusEffect(index); return; }
+                if (this.state.inventory.length >= 20 && !this.canStackItem(item)) { this.addNotification('背包已满！',
+                        'warning'); return; }
+                if (item.type === 'note' && item.content) this.readNote(item);
+                this.addToInventory(item);
+                this.state.items.splice(index, 1);
+                if (item.type === 'key') {
+                    this.state.keysCollected++;
+                    this.addNotification(`🔑 找到钥匙！(${this.state.keysCollected}/${this.state.totalKeys})`, 'success');
+                    if (this.state.keysCollected >= this.state.totalKeys && !this.state.hasExitKey) this
+                        .synthesizeExitKey();
+                }
+                if (item.type === 'skateboard') {
+                    this.state.skateboardActive = true;
+                    this.updateMoveTimings();
+                    this.updateHealthDisplay();
+                    document.getElementById('btn-skateboard-toggle').style.display = 'inline-block';
+                    document.getElementById('btn-skateboard-toggle').classList.add('active-toggle');
+                    document.getElementById('btn-skateboard-toggle').textContent = '🛹取下';
+                    this.addNotification('🛹 获得滑板！自动装备，永久1.5x速度！', 'highlight');
+                }
+                playSfx('sfx-pickup');
+                this.saveGame();
+            },
+
+            synthesizeExitKey() {
+                this.state.keysCollected = this.state.totalKeys;
+                for (let i = this.state.inventory.length - 1; i >= 0; i--) {
+                    if (this.state.inventory[i].type === 'key') this.state.inventory.splice(i, 1);
+                }
+                this.state.inventory.push({ type: 'exitKey', emoji: '🗝', count: 1 });
+                this.state.hasExitKey = true;
+                this.updateInventoryDisplay();
+                this.addNotification('⭐ 5把钥匙🔑自动合成出口钥匙🗝！', 'highlight');
+                this.triggerBossAwakening();
+                this.saveGame();
+            },
+
+            triggerBossAwakening() {
+                const boss = this.state.entities.find(e => e.type === 'boss');
+                if (boss) boss.sleeping = false;
+                this.state.bossAwakened = true;
+                this.state.bossFightTimer = this.state.bossFightRequired;
+                this.state.isShielded = true;
+                this.state.shieldTime = 5;
+                const dc = this.getDifficultyConfig();
+                for (let i = this.state.entities.length - 1; i >= 0; i--) {
+                    if (this.state.entities[i].type === 'ghost') this.state.entities.splice(i, 1);
+                }
+                for (let i = this.state.items.length - 1; i >= 0; i--) {
+                    if (this.state.items[i].type === 'virus') this.state.items.splice(i, 1);
+                }
+                this.state.virusEffectTime = 0;
+                this.state.virusEffectType = null;
+                this.state.virusBleedAccum = 0;
+                if (boss) {
+                    boss.hp = boss.maxHp;
+                    boss.attackDmg = dc.bossAttackDmg;
+                    boss.attackInterval = dc.bossAttackInterval;
+                    boss.baseMoveCooldown = dc.bossBaseMoveCd;
+                    boss.dmgAccum = 0;
+                    boss.attackCooldown = 0;
+                    boss.warnTimer = 0;
+                    boss.moveCooldown = 0;
+                    boss.frozen = 0;
+                    let bx, by,
+                        batt = 0;
+                    do {
+                        const ox = Math.floor(Math.random() * 5) - 2;
+                        const oy = Math.floor(Math.random() * 5) - 2;
+                        bx = this.state.playerX + ox;
+                        by = this.state.playerY + oy;
+                        batt++;
+                    } while ((bx < 0 || bx >= this.state.mapWidth || by < 0 || by >= this.state.mapHeight || this.state
+                            .map[by][bx] === 1 || (bx === this.state.playerX && by === this.state.playerY)) && batt <
+                        100);
+                    if (batt < 100) { boss.x = bx;
+                        boss.y = by; }
+                }
+                this.updateMoveTimings();
+                this.updateHealthDisplay();
+                this.addNotification('👽 Boss从沉睡中苏醒！出现在玩家附近！', 'danger');
+                this.addNotification('🛡️ 获得5秒护盾！1.20x移动速度！', 'success');
+                this.addNotification('⚠️ 必须与Boss战斗30秒后才能逃离！', 'warning');
+                this.addNotification('⚠️ 所有鬼魂和病毒已消失！', 'warning');
+                playSfx('sfx-danger');
+                this.saveGame();
+            },
+
+            canStackItem(item) {
+                if (['key', 'exitKey', 'skull_summoner', 'love_kiss', 'skateboard', 'bulb'].includes(item.type))
+                    return false;
+                return this.state.inventory.some(inv => inv.type === item.type && inv.count < 10);
+            },
+
+            addToInventory(item) {
+                if (!['key', 'exitKey', 'skull_summoner', 'love_kiss', 'skateboard'].includes(item.type)) {
+                    for (const inv of this.state.inventory) {
+                        if (inv.type === item.type && inv.count < 10) { inv.count++;
+                            this.updateInventoryDisplay();
+                            this.addNotification(`获得 ${item.emoji} (×${inv.count})`, 'info'); return; }
+                    }
+                }
+                this.state.inventory.push({ type: item.type, emoji: item.emoji, count: 1 });
+                this.updateInventoryDisplay();
+                this.addNotification(`获得 ${item.emoji}`, 'info');
+            },
+
+            initInventoryGrid() {
+                const grid = document.getElementById('inventory-grid');
+                grid.innerHTML = '';
+                for (let i = 0; i < 20; i++) {
+                    const slot = document.createElement('div');
+                    slot.className = 'inv-slot empty';
+                    slot.dataset.index = i;
+                    const emojiSpan = document.createElement('span');
+                    emojiSpan.className = 'slot-emoji';
+                    const countSpan = document.createElement('span');
+                    countSpan.className = 'inv-count';
+                    slot.appendChild(emojiSpan);
+                    slot.appendChild(countSpan);
+                    slot.addEventListener('click', () => this.selectInventorySlot(i));
+                    slot.addEventListener('dblclick', () => this.useSelectedItem());
+                    grid.appendChild(slot);
+                }
+            },
+
+            updateInventoryDisplay() {
+                const slots = document.querySelectorAll('.inv-slot');
+                slots.forEach((slot, i) => {
+                    const emojiSpan = slot.querySelector('.slot-emoji');
+                    const countSpan = slot.querySelector('.inv-count');
+                    if (i < this.state.inventory.length) {
+                        const item = this.state.inventory[i];
+                        emojiSpan.textContent = item.emoji;
+                        countSpan.textContent = item.count > 1 ? item.count : '';
+                        slot.classList.remove('empty');
+                        slot.classList.toggle('selected', i === this.state.selectedSlot);
+                        slot.classList.toggle('equipped', item.type === 'skateboard' && this.state
+                            .skateboardActive);
+                    } else {
+                        emojiSpan.textContent = '';
+                        countSpan.textContent = '';
+                        slot.classList.add('empty');
+                        slot.classList.remove('selected', 'equipped');
+                    }
+                });
+            },
+
+            selectInventorySlot(index) {
+                if (index < this.state.inventory.length) {
+                    this.state.selectedSlot = index;
+                    this.updateInventoryDisplay();
+                    const item = this.state.inventory[index];
+                    this.addNotification(`选中: ${item.emoji} ${item.type}`, 'info');
+                } else {
+                    this.state.selectedSlot = -1;
+                    this.updateInventoryDisplay();
+                }
+            },
+
+            isRecoveryItem(type) {
+                return ['pill', 'injector', 'redpacket', 'dumpling', 'antidote'].includes(type);
+            },
+
+            useSelectedItem() {
+                if (!this.state.isRunning || this.state.isPaused) return;
+                const now = Date.now();
+                if (now - this.config.lastUseTime < this.config.useCooldown) return;
+                this.config.lastUseTime = now;
+                if (this.state.selectedSlot === -1 || this.state.selectedSlot >= this.state.inventory.length) {
+                    this.addNotification('请先在背包中选中一个道具', 'info');
+                    return;
+                }
+                const item = this.state.inventory[this.state.selectedSlot];
+                if (this.state.bossAwakened && !this.isRecoveryItem(item.type) && !['skull_summoner', 'love_kiss',
+                        'ice', 'antidote', 'exitKey', 'note', 'poop'
+                    ].includes(item.type)) {
+                    this.addNotification('⚠️ Boss已苏醒，只能使用恢复性道具及特殊道具！', 'warning');
+                    return;
+                }
+                switch (item.type) {
+                    case 'pill':
+                        this.usePill();
+                        break;
+                    case 'injector':
+                        this.useInjector();
+                        break;
+                    case 'redpacket':
+                        this.useRedPacket();
+                        break;
+                    case 'gun':
+                        this.useGun();
+                        break;
+                    case 'dumpling':
+                        this.useDumpling();
+                        break;
+                    case 'starlight':
+                        this.useStarlight();
+                        break;
+                    case 'blood':
+                        this.useBlood();
+                        break;
+                    case 'note':
+                        this.addNotification('纸条已阅读过，无法再次使用', 'info');
+                        break;
+                    case 'exitKey':
+                        this.addNotification('出口钥匙🗝在出口处自动使用', 'info');
+                        break;
+                    case 'skull_summoner':
+                        this.useSkullSummoner();
+                        break;
+                    case 'love_kiss':
+                        this.useLoveKiss();
+                        break;
+                    case 'ice':
+                        this.useIce();
+                        break;
+                    case 'skateboard':
+                        this.toggleSkateboard();
+                        break;
+                    case 'antidote':
+                        this.useAntidote();
+                        break;
+                    case 'poop':
+                        this.usePoop();
+                        break;
+                    default:
+                        this.addNotification(`无法使用 ${item.emoji}`, 'info');
+                }
+                this.saveGame();
+            },
+
+            usePill() {
+                if (this.state.health >= this.state.maxHealth) { this.addNotification('生命值已满', 'info'); return; }
+                this.removeOneFromInventory('pill');
+                this.state.health = Math.min(this.state.health + 1, this.state.maxHealth);
+                this.updateHealthDisplay();
+                this.addNotification('使用药片💊，恢复1❤️', 'success');
+            },
+            useInjector() {
+                if (this.state.health >= this.state.maxHealth) { this.addNotification('生命值已满', 'info'); return; }
+                this.removeOneFromInventory('injector');
+                const heal = Math.min(5, this.state.maxHealth - this.state.health);
+                this.state.health += heal;
+                this.updateHealthDisplay();
+                this.addNotification(`使用注射器💉，恢复${heal}❤️`, 'success');
+            },
+            useRedPacket() {
+                const total = this.getItemCount('redpacket');
+                if (total < 2) { this.addNotification('需要至少2个红包🧧才能兑换1❤️', 'info'); return; }
+                if (this.state.health >= this.state.maxHealth) { this.addNotification('生命值已满', 'info'); return; }
+                this.removeOneFromInventory('redpacket');
+                this.removeOneFromInventory('redpacket');
+                this.state.health = Math.min(this.state.health + 1, this.state.maxHealth);
+                this.updateHealthDisplay();
+                this.addNotification('兑换2个红包🧧，恢复1❤️', 'success');
+            },
+            useGun() {
+                if (this.state.isImmuneToGhosts) { this.addNotification('鬼魂免疫效果已激活中', 'info'); return; }
+                this.removeOneFromInventory('gun');
+                this.state.isImmuneToGhosts = true;
+                this.state.immuneTime = 10;
+                this.updateHealthDisplay();
+                this.addNotification('🔫 使用枪械！获得10秒鬼魂免疫', 'success');
+            },
+            useDumpling() {
+                if (this.state.speedBoostTime > 0) { this.addNotification('饺子加速效果已激活中', 'info'); return; }
+                this.removeOneFromInventory('dumpling');
+                this.state.speedBoostTime = 15;
+                this.updateMoveTimings();
+                this.updateHealthDisplay();
+                this.addNotification('🥟 吃了饺子！获得1.5x移动速度，持续15秒！', 'success');
+            },
+            useStarlight() {
+                if (this.state.globalLightTime > 0 || this.state.globalLightTime === -1) { this.addNotification(
+                        '全局光亮已激活中', 'info'); return; }
+                this.removeOneFromInventory('starlight');
+                this.state.globalLightTime = 10;
+                this.config.lightOverlay.style.opacity = '0';
+                this.updateHealthDisplay();
+                this.addNotification('✨ 使用星光！获得10秒全局光亮！', 'success');
+            },
+            useBlood() {
+                if (this.state.disguiseTime > 0) { this.addNotification('伪装效果已激活中', 'info'); return; }
+                this.removeOneFromInventory('blood');
+                this.state.disguiseTime = 20;
+                this.updateHealthDisplay();
+                this.addNotification('🩸 使用血滴伪装！20秒内鬼魂将你视为同类！', 'success');
+            },
+            usePoop() {
+                if (this.state.repelTime > 0) { this.addNotification('💩 排斥效果已激活中', 'info'); return; }
+                this.removeOneFromInventory('poop');
+                this.state.repelTime = 20;
+                this.state.stinkTime = 20;
+                this.updateMoveTimings();
+                this.updateHealthDisplay();
+                this.addNotification('💩 使用大便！活体远离5×5范围20秒，但获得臭晕debuff(0.8x移速)！', 'warning');
+                for (const entity of this.state.entities) {
+                    if (['ghost', 'monster', 'boss', 'virus_entity'].includes(entity.type) &&
+                        Math.abs(entity.x - this.state.playerX) <= 5 && Math.abs(entity.y - this.state.playerY) <=
+                        5) {
+                        const dx = entity.x - this.state.playerX;
+                        const dy = entity.y - this.state.playerY;
+                        const adx = Math.abs(dx);
+                        const ady = Math.abs(dy);
+                        let mx = 0,
+                            my = 0;
+                        if (adx >= ady && dx !== 0) mx = dx > 0 ? 1 : -1;
+                        else if (dy !== 0) my = dy > 0 ? 1 : -1;
+                        else if (dx !== 0) mx = dx > 0 ? 1 : -1;
+                        this.moveEntity(entity, mx, my);
+                    }
+                }
+                this.saveGame();
+            },
+            useSkullSummoner() {
+                this.removeOneFromInventory('skull_summoner');
+                const spawnPositions = [];
+                for (let dy = -2; dy <= 2; dy++)
+                    for (let dx = -2; dx <= 2; dx++) {
+                        const sx = this.state.playerX + dx;
+                        const sy = this.state.playerY + dy;
+                        if (sx >= 0 && sx < this.state.mapWidth && sy >= 0 && sy < this.state.mapHeight && this.state
+                            .map[sy][sx] === 0 && !(sx === this.state.playerX && sy === this.state.playerY)) {
+                            const occupied = this.state.entities.some(e => e.x === sx && e.y === sy);
+                            if (!occupied) spawnPositions.push({ x: sx, y: sy });
+                        }
+                    }
+                const shuffled = spawnPositions.sort(() => Math.random() - 0.5);
+                const selected = shuffled.slice(0, 4);
+                for (let i = 0; i < Math.min(3, selected.length); i++) {
+                    this.state.entities.push({ type: 'skeleton_soldier', emoji: '💀', x: selected[i].x, y: selected[i]
+                            .y, hp: 10, maxHp: 10, attackDmg: 1.5, attackInterval: 1, dmgAccum: 0, moveCooldown: 0,
+                        frozen: 0, state: 'follow' });
+                }
+                if (selected.length >= 4) {
+                    this.state.entities.push({ type: 'skeleton_king', emoji: '☠️', x: selected[3].x, y: selected[3].y,
+                        hp: 20, maxHp: 20, attackDmg: 3, attackInterval: 2, dmgAccum: 0, moveCooldown: 0,
+                        frozen: 0, state: 'follow' });
+                }
+                this.addNotification('💀 召唤骷髅大军！', 'highlight');
+            },
+            useLoveKiss() {
+                this.removeOneFromInventory('love_kiss');
+                const nearbyEnemies = this.state.entities.filter(e => ['ghost', 'monster', 'virus_entity'].includes(e
+                    .type) && Math.abs(e.x - this.state.playerX) <= 2 && Math.abs(e.y - this.state.playerY) <= 2);
+                const shuffled = nearbyEnemies.sort(() => Math.random() - 0.5);
+                const targets = shuffled.slice(0, Math.min(2, shuffled.length));
+                for (const entity of targets) { entity.type = 'pet';
+                    entity.emoji = '💕';
+                    entity.hp = 10;
+                    entity.maxHp = 10;
+                    entity.state = 'follow';
+                    entity.frozen = 0; }
+                this.addNotification(targets.length > 0 ? `💋 真爱之吻！${targets.length}个实体变为宠物💕！` : '💋 附近无可转化实体',
+                    targets.length > 0 ? 'highlight' : 'info');
+            },
+            useIce() {
+                this.removeOneFromInventory('ice');
+                let frozenCount = 0;
+                for (const entity of this.state.entities) {
+                    if (['ghost', 'boss', 'monster', 'virus_entity'].includes(entity.type) && Math.abs(entity.x - this
+                            .state.playerX) <= 2 && Math.abs(entity.y - this.state.playerY) <= 2) { entity.frozen = 10;
+                        frozenCount++; }
+                }
+                this.addNotification(frozenCount > 0 ? `🧊 冰冻了${frozenCount}个活体10秒！` : '🧊 附近无活体可冰冻',
+                    frozenCount > 0 ? 'success' : 'info');
+            },
+            useAntidote() {
+                this.removeOneFromInventory('antidote');
+                this.state.virusEffectTime = 0;
+                this.state.virusEffectType = null;
+                this.state.virusBleedAccum = 0;
+                this.state.blindTime = 0;
+                this.state.speedBoostTime = 0;
+                this.state.stinkTime = 0;
+                this.state.repelTime = 0;
+                this.config.blindOverlay.classList.remove('active');
+                this.updateMoveTimings();
+                this.updateHealthDisplay();
+                this.addNotification('🥛 使用解毒剂！所有负面buff已清除！', 'success');
+            },
+
+            removeOneFromInventory(itemType) {
+                for (let i = 0; i < this.state.inventory.length; i++) {
+                    if (this.state.inventory[i].type === itemType) {
+                        this.state.inventory[i].count--;
+                        if (this.state.inventory[i].count <= 0) {
+                            this.state.inventory.splice(i, 1);
+                            if (this.state.selectedSlot >= this.state.inventory.length) this.state.selectedSlot = Math
+                                .max(-1, this.state.inventory.length - 1);
+                        }
+                        this.updateInventoryDisplay();
+                        return;
+                    }
+                }
+            },
+
+            getItemCount(itemType) {
+                return this.state.inventory.reduce((sum, inv) => sum + (inv.type === itemType ? inv.count : 0), 0);
+            },
+
+            interact() {
+                if (!this.state.isRunning || this.state.isPaused) return;
+                const now = Date.now();
+                if (now - this.config.lastInteractTime < this.config.interactCooldown) return;
+                this.config.lastInteractTime = now;
+                const dirs = [
+                    [0, -1],
+                    [1, 0],
+                    [0, 1],
+                    [-1, 0]
+                ];
+                const { playerX, playerY } = this.state;
+                for (const [dx, dy] of dirs) {
+                    const cx = playerX + dx;
+                    const cy = playerY + dy;
+                    if (!this.state.respawnDisabled) {
+                        for (let i = 0; i < this.state.respawnPoints.length; i++) {
+                            const rp = this.state.respawnPoints[i];
+                            if (rp.x === cx && rp.y === cy) { this.activateRespawnPoint(i); return; }
+                        }
+                    }
+                    if (!this.state.teleportDisabled) {
+                        for (let i = 0; i < this.state.teleportPoints.length; i++) {
+                            const tp = this.state.teleportPoints[i];
+                            if (tp.x === cx && tp.y === cy) { this.activateTeleportPoint(i); return; }
+                        }
+                    }
+                    for (let i = 0; i < this.state.items.length; i++) {
+                        const item = this.state.items[i];
+                        if (item.type === 'chest' && !item.opened && item.x === cx && item.y === cy) { this.openChest(
+                                i); return; }
+                        if (item.type === 'encrypted_chest' && !item.opened && item.x === cx && item.y === cy) { this
+                                .openEncryptedChest(i); return; }
+                        if (item.type === 'note' && item.x === cx && item.y === cy) { if (item.content) this.readNote(
+                                item);
+                            this.pickupItem(i); return; }
+                    }
+                }
+                for (let i = 0; i < this.state.items.length; i++) {
+                    const item = this.state.items[i];
+                    if (item.type === 'chest' && !item.opened && item.x === playerX && item.y === playerY) { this
+                            .openChest(i); return; }
+                    if (item.type === 'encrypted_chest' && !item.opened && item.x === playerX && item.y === playerY) { this
+                            .openEncryptedChest(i); return; }
+                }
+                this.addNotification('附近没有可交互的物品', 'info');
+                this.saveGame();
+            },
+
+            checkRespawnPointStanding() {
+                if (this.state.respawnDisabled) return;
+                const { playerX, playerY } = this.state;
+                for (const rp of this.state.respawnPoints) {
+                    if (rp.x === playerX && rp.y === playerY && !rp.active) {
+                        this.addNotification('💡 站在复活点上，相邻时按交互键(E)消耗1💰激活', 'info');
+                        break;
+                    }
+                }
+            },
+
+            activateRespawnPoint(index) {
+                const rp = this.state.respawnPoints[index];
+                if (rp.active) { this.addNotification('复活点已激活', 'info'); return; }
+                if (this.getItemCount('coin') < 1) { this.addNotification('激活复活点需要1个金币💰', 'warning'); return; }
+                this.removeOneFromInventory('coin');
+                rp.active = true;
+                this.state.activeRespawns.push({ x: rp.x, y: rp.y });
+                this.addNotification('✅ 复活点已激活！死亡后可在此复活', 'success');
+                this.saveGame();
+            },
+
+            activateTeleportPoint(index) {
+                const tp = this.state.teleportPoints[index];
+                if (tp.active) { this.addNotification('传送点已激活', 'info'); return; }
+                if (this.getItemCount('coin') < 2) { this.addNotification('激活传送点需要2个金币💰', 'warning'); return; }
+                this.removeOneFromInventory('coin');
+                this.removeOneFromInventory('coin');
+                tp.active = true;
+                this.updateTeleportUI();
+                this.addNotification(`💟 传送点${tp.name}已激活！点击传送按钮可传送(不消耗生命值)`, 'success');
+                this.saveGame();
+            },
+
+            updateTeleportUI() {
+                const area = document.getElementById('teleport-area');
+                if (this.state.teleportDisabled) {
+                    area.innerHTML = '<span>💟传送:</span><span style="color:#700;"> 已禁用</span>';
+                    return;
+                }
+                let html = '<span>💟传送:</span>';
+                const activeTPs = this.state.teleportPoints.filter(tp => tp.active);
+                if (activeTPs.length === 0) html += '<span style="color:#555;"> 未激活</span>';
+                for (const tp of activeTPs) {
+                    const cdRemaining = Math.max(0, tp.cooldown);
+                    const onCd = cdRemaining > 0;
+                    html +=
+                        `<button class="teleport-btn${onCd?' on-cooldown':''}" data-tp="${tp.name}" ${onCd?'disabled':''}>${tp.name}${onCd?` (${Math.ceil(cdRemaining)}s)`:' 📍'}</button>`;
+                }
+                area.innerHTML = html;
+                for (const btn of area.querySelectorAll('.teleport-btn:not(.on-cooldown)')) {
+                    btn.addEventListener('click', () => {
+                        const tpName = btn.dataset.tp;
+                        const tp = this.state.teleportPoints.find(t => t.name === tpName && t.active);
+                        if (tp && tp.cooldown <= 0) this.teleportTo(tp);
+                    });
+                }
+            },
+
+            teleportTo(tp) {
+                if (tp.cooldown > 0) { this.addNotification('传送点冷却中', 'info'); return; }
+                this.state.playerX = tp.x;
+                this.state.playerY = tp.y;
+                tp.cooldown = 30;
+                this.updateExploredArea();
+                this.updateLightPosition();
+                this.updateHealthDisplay();
+                this.updateTeleportUI();
+                this.addNotification(`💟 传送到${tp.name}！冷却30秒`, 'info');
+                this.saveGame();
+            },
+
+            openChest(index) {
+                const chest = this.state.items[index];
+                if (!chest || chest.type !== 'chest' || chest.opened) return;
+                if (this.getItemCount('coin') < 1) { this.addNotification('打开宝箱需要1个金币💰', 'warning'); return; }
+                this.removeOneFromInventory('coin');
+                chest.opened = true;
+                chest.emoji = '📭';
+                this.addNotification('消耗1💰打开宝箱...', 'info');
+                if (Math.random() < 0.1) {
+                    this.state.health = Math.max(0, this.state.health - 1);
+                    this.updateHealthDisplay();
+                    this.addNotification('💥 宝箱陷阱！失去1❤️', 'danger');
+                } else {
+                    const rewards = [
+                        { type: 'coin', emoji: '💰' }, { type: 'pill', emoji: '💊' }, { type: 'injector',
+                            emoji: '💉' },
+                        { type: 'redpacket', emoji: '🧧' }, { type: 'dumpling', emoji: '🥟' }, { type: 'ice',
+                            emoji: '🧊' },
+                        { type: 'skateboard', emoji: '🛹' }, { type: 'antidote', emoji: '🥛' }, { type: 'poop',
+                            emoji: '💩' },
+                    ];
+                    const reward = rewards[Math.floor(Math.random() * rewards.length)];
+                    if (reward.type === 'skateboard' && this.state.skateboardActive) {
+                        this.addNotification('宝箱开出🛹但已拥有滑板，获得💰代替', 'info');
+                        this.addToInventory({ type: 'coin', emoji: '💰', count: 1 });
+                    } else {
+                        this.addToInventory(reward);
+                        this.addNotification(`宝箱开出: ${reward.emoji}`, 'success');
+                        if (reward.type === 'skateboard') {
+                            this.state.skateboardActive = true;
+                            this.updateMoveTimings();
+                            this.updateHealthDisplay();
+                            document.getElementById('btn-skateboard-toggle').style.display = 'inline-block';
+                            document.getElementById('btn-skateboard-toggle').classList.add('active-toggle');
+                            document.getElementById('btn-skateboard-toggle').textContent = '🛹取下';
+                        }
+                    }
+                }
+                const chestRef = chest;
+                setTimeout(() => { const idx = this.state.items.findIndex(it => it === chestRef); if (idx !== -1) this
+                        .state.items.splice(idx, 1); }, 2000);
+                this.saveGame();
+            },
+
+            openEncryptedChest(index) {
+                const chest = this.state.items[index];
+                if (!chest || chest.type !== 'encrypted_chest' || chest.opened) return;
+                this.state._pendingEncryptedChestIndex = index;
+                document.getElementById('pw-field').value = '';
+                document.getElementById('password-modal').classList.add('show');
+                this.state.isPaused = true;
+                this.stopContinuousMove();
+            },
+            submitPassword() {
+                const pwField = document.getElementById('pw-field');
+                const entered = pwField.value.trim();
+                const idx = this.state._pendingEncryptedChestIndex;
+                if (idx === undefined || idx >= this.state.items.length) { this.hidePasswordModal(); return; }
+                const chest = this.state.items[idx];
+                if (!chest || chest.type !== 'encrypted_chest' || chest.opened) { this.hidePasswordModal(); return; }
+                if (entered === chest.password) {
+                    chest.opened = true;
+                    chest.emoji = '📭';
+                    this.hidePasswordModal();
+                    this.addNotification('🔓 密码正确！加密宝箱打开！', 'highlight');
+                    const rewards = [{ type: 'injector', emoji: '💉' }, { type: 'love_kiss', emoji: '💋' }, { type: 'blood',
+                            emoji: '🩸' }, { type: 'ice', emoji: '🧊' }, { type: 'key', emoji: '🔑' }, { type: 'gun',
+                            emoji: '🔫' }, { type: 'starlight', emoji: '✨' }, { type: 'poop', emoji: '💩' },
+                    ];
+                    const reward = rewards[Math.floor(Math.random() * rewards.length)];
+                    if (reward.type === 'key') {
+                        this.state.keysCollected++;
+                        this.addNotification(`🔑 加密宝箱开出钥匙！(${this.state.keysCollected}/${this.state.totalKeys})`,
+                            'success');
+                        if (this.state.keysCollected >= this.state.totalKeys && !this.state.hasExitKey) this
+                            .synthesizeExitKey();
+                    } else { this.addToInventory(reward);
+                        this.addNotification(`加密宝箱开出: ${reward.emoji}`, 'success'); }
+                    const chestRef = chest;
+                    setTimeout(() => { const cidx = this.state.items.findIndex(it => it === chestRef); if (cidx !== -1)
+                            this.state.items.splice(cidx, 1); }, 2000);
+                    this.saveGame();
+                } else { this.addNotification('❌ 密码错误！请重试', 'danger');
+                    pwField.value = '';
+                    pwField.focus(); }
+            },
+            hidePasswordModal() { document.getElementById('password-modal').classList.remove('show');
+                this.state._pendingEncryptedChestIndex = undefined;
+                this.state.isPaused = false; },
+
+            readNote(item) {
+                const content = item.content || '空白纸条...';
+                document.getElementById('note-content').innerHTML = content.replace(/\n/g, '<br>');
+                document.getElementById('note-modal').classList.add('show');
+                this.state.isPaused = true;
+                this.stopContinuousMove();
+            },
+            hideNote() { document.getElementById('note-modal').classList.remove('show');
+                this.state.isPaused = false; },
+
+            checkEntityInteraction() {
+                const { playerX, playerY, isInvincible, isImmuneToGhosts, isShielded, disguiseTime, repelTime } = this
+                    .state;
+                for (const entity of this.state.entities) {
+                    const d = this.dist(playerX, playerY, entity.x, entity.y);
+                    const repelled = repelTime > 0 && d <= 5;
+                    if (entity.type === 'ghost') {
+                        const ignoredByGhost = disguiseTime > 0 || isImmuneToGhosts || repelled;
+                        if (d <= 7 && !ignoredByGhost && entity.frozen <= 0) { entity.state = 'chase';
+                            entity.targetX = playerX;
+                            entity.targetY = playerY; } else if ((ignoredByGhost || entity.frozen > 0) && d <= 7) { entity
+                                .state = 'patrol';
+                            entity.targetX = null;
+                            entity.targetY = null; } else if (d > 10 && entity.state === 'chase') { entity.state = 'patrol';
+                            entity.targetX = null;
+                            entity.targetY = null; }
+                        if (d <= 1 && !isInvincible && !isShielded && !ignoredByGhost && entity.frozen <= 0) entity
+                            .dmgAccum = (entity.dmgAccum || 0);
+                    } else if (entity.type === 'monster') {
+                        if (d <= 7 && entity.frozen <= 0 && !repelled) { entity.state = 'chase';
+                            entity.targetX = playerX;
+                            entity.targetY = playerY; } else if ((d > 10 || repelled) && entity.state === 'chase') { entity
+                                .state = 'patrol';
+                            entity.targetX = null;
+                            entity.targetY = null; }
+                        if (d <= 1 && !isInvincible && !isShielded && entity.frozen <= 0) entity.dmgAccum = (entity
+                            .dmgAccum || 0);
+                    } else if (entity.type === 'boss' && !entity.sleeping) {
+                        const bossAttackDmg = entity.attackDmg;
+                        const bossAttackCd = entity.attackInterval;
+                        entity.attackDmg = bossAttackDmg;
+                        entity.attackInterval = bossAttackCd;
+                        if (d <= 15 && entity.attackCooldown <= 0 && !isInvincible && !isShielded && entity.frozen <=
+                            0 && !repelled) {
+                            if (entity.warnTimer === undefined) entity.warnTimer = 0;
+                            if (entity.warnTimer <= 0) { entity.warnTimer = 1.5;
+                                this.addNotification('⚠️ Boss注意到你！即将攻击！', 'danger'); }
+                        }
+                        if ((d > 15 || repelled) && entity.warnTimer > 0) entity.warnTimer = 0;
+                    }
+                    if (repelled && ['ghost', 'monster', 'boss', 'virus_entity'].includes(entity.type) && entity
+                        .frozen <= 0 && d <= 5 && d > 0) {
+                        const dx = entity.x - playerX;
+                        const dy = entity.y - playerY;
+                        const adx = Math.abs(dx);
+                        const ady = Math.abs(dy);
+                        let mx = 0,
+                            my = 0;
+                        if (adx >= ady && dx !== 0) mx = dx > 0 ? 1 : -1;
+                        else if (dy !== 0) my = dy > 0 ? 1 : -1;
+                        else if (dx !== 0) mx = dx > 0 ? 1 : -1;
+                        if (entity.moveCooldown <= 0) { this.moveEntity(entity, mx, my);
+                            entity.moveCooldown = 0.4; }
+                    }
+                }
+            },
+
+            takeDamage(amount, source) {
+                this.state.health = Math.max(0, this.state.health - amount);
+                this.updateHealthDisplay();
+                const srcName = source === 'boss' ? 'Boss👽' : source === 'monster' ? '怪物👾' : source === 'ghost' ?
+                    '鬼魂👻' : source;
+                this.addNotification(`💔 受到${srcName}攻击，失去${amount.toFixed(1)}❤️`, 'danger');
+                if (this.state.health <= 0) this.playerDeath();
+                this.saveGame();
+            },
+
+            updateHealthDisplay() {
+                const hd = document.getElementById('health-display');
+                let html = '';
+                for (let i = 0; i < this.state.maxHealth; i++) html += i < Math.floor(this.state.health) ?
+                    '<span class="health-icon">❤️</span>' : '<span class="health-icon dim">❤️</span>';
+                hd.innerHTML = html;
+                const se = document.getElementById('status-effects');
+                let sh = '';
+                if (this.state.isInvincible) sh += '<span class="status-tag invincible">🛡️无敌</span>';
+                if (this.state.isImmuneToGhosts) sh += '<span class="status-tag immune">👻免疫</span>';
+                if (this.state.isShielded) sh += '<span class="status-tag shield">🛡️护盾</span>';
+                if (this.state.disguiseTime > 0) sh += '<span class="status-tag disguise">🩸伪装</span>';
+                if (this.state.speedBoostTime > 0) sh += '<span class="status-tag speed-boost">🥟加速</span>';
+                if (this.state.skateboardActive) sh += '<span class="status-tag skateboard">🛹滑板</span>';
+                if (this.state.stinkTime > 0) sh += '<span class="status-tag stink">💩臭晕</span>';
+                if (this.state.repelTime > 0) sh += '<span class="status-tag repel">💩排斥</span>';
+                if (this.state.virusEffectType === 'slow' && this.state.virusEffectTime > 0) sh +=
+                    '<span class="status-tag speed-slow">🦠减速</span>';
+                if (this.state.virusEffectType === 'bleed' && this.state.virusEffectTime > 0) sh +=
+                    '<span class="status-tag bleed">🩸流血</span>';
+                if (this.state.blindTime > 0) sh += '<span class="status-tag blind">👁️失明</span>';
+                if (this.state.globalLightTime > 0 || this.state.globalLightTime === -1) sh +=
+                    '<span class="status-tag global-light">💡光亮</span>';
+                const boss = this.state.entities.find(e => e.type === 'boss');
+                if (boss && boss.sleeping && !this.state.bossAwakened) sh +=
+                    '<span class="status-tag boss-sleeping">👽休眠</span>';
+                if (this.state.bossAwakened && this.state.bossFightTimer > 0) sh +=
+                    `<span class="status-tag boss-fight">👽战斗${Math.ceil(this.state.bossFightTimer)}s</span>`;
+                if (this.state.bossAwakened && this.state.bossFightTimer <= 0) sh +=
+                    '<span class="status-tag boss-fight">👽可逃离!</span>';
+                const petCount = this.state.entities.filter(e => e.type === 'pet').length;
+                const skelCount = this.state.entities.filter(e => ['skeleton_soldier', 'skeleton_king'].includes(e.type))
+                    .length;
+                if (petCount > 0) sh += `<span class="status-tag shield">💕宠物×${petCount}</span>`;
+                if (skelCount > 0) sh += `<span class="status-tag shield">💀骷髅×${skelCount}</span>`;
+                se.innerHTML = sh;
+                this.updateDifficultyTag();
+            },
+
+            playerDeath() {
+                this.addNotification('💀 生命值归零！', 'danger');
+                if (!this.state.respawnDisabled && this.state.activeRespawns.length > 0) {
+                    this.showRespawnModal();
+                } else { this.gameOver(false); }
+            },
+            showRespawnModal() {
+                const opts = document.getElementById('respawn-options');
+                opts.innerHTML = '';
+                this.state.activeRespawns.forEach((rp, i) => {
+                    const btn = document.createElement('button');
+                    btn.className = 'modal-btn primary';
+                    btn.style.margin = '4px';
+                    btn.textContent = `复活点 ${i+1} (${rp.x},${rp.y})`;
+                    btn.addEventListener('click', () => this.respawnAt(rp.x, rp.y));
+                    opts.appendChild(btn);
+                });
+                document.getElementById('respawn-modal').classList.add('show');
+                this.state.isPaused = true;
+                this.stopContinuousMove();
+            },
+            respawnAt(x, y) {
+                this.state.playerX = x;
+                this.state.playerY = y;
+                this.state.health = 3;
+                if (this.state.health > this.state.maxHealth) this.state.health = this.state.maxHealth;
+                this.state.isInvincible = true;
+                this.state.invincibleTime = 10;
+                this.state.virusEffectTime = 0;
+                this.state.virusEffectType = null;
+                this.state.virusBleedAccum = 0;
+                this.state.blindTime = 0;
+                this.state.stinkTime = 0;
+                this.state.repelTime = 0;
+                this.config.blindOverlay.classList.remove('active');
+                this.updateHealthDisplay();
+                this.updateExploredArea();
+                this.updateLightPosition();
+                this.updateMoveTimings();
+                this.hideRespawnModal();
+                this.addNotification('🔄 已复活！获得10秒无敌时间', 'success');
+                this.saveGame();
+            },
+            hideRespawnModal() { document.getElementById('respawn-modal').classList.remove('show');
+                this.state.isPaused = false; },
+            handleRespawnCancel() { this.hideRespawnModal();
+                this.gameOver(false); },
+
+            updateEntities(dt) {
+                for (const entity of this.state.entities) {
+                    if (entity.frozen > 0) { entity.frozen -= dt; if (entity.frozen < 0) entity.frozen = 0; continue; }
+                    if (entity.attackCooldown > 0) entity.attackCooldown -= dt;
+                    if (entity.moveCooldown > 0) entity.moveCooldown -= dt;
+                    const repelled = this.state.repelTime > 0 && this.dist(entity.x, entity.y, this.state.playerX,
+                        this.state.playerY) <= 5;
+                    if (entity.type === 'boss' && entity.warnTimer > 0 && entity.attackCooldown <= 0 && !entity
+                        .sleeping && !repelled) { entity.warnTimer -= dt; if (entity.warnTimer <= 0) { entity.warnTimer =
+                                0; if (!this.state.isInvincible && !this.state.isShielded) { this.takeDamage(entity
+                                    .attackDmg, 'boss');
+                                entity.attackCooldown = entity.attackInterval; } } }
+                    if (['ghost', 'monster'].includes(entity.type)) {
+                        if (entity.moveCooldown > 0) continue;
+                        entity.moveCooldown = 0.6 + Math.random() * 0.4;
+                        if (entity.state === 'chase' && entity.targetX !== null && !repelled) this.moveEntityTowards(
+                            entity, entity.targetX, entity.targetY);
+                        else if (entity.state === 'patrol' && !repelled && Math.random() < 0.25) {
+                            const dirs = [
+                                [0, -1],
+                                [1, 0],
+                                [0, 1],
+                                [-1, 0]
+                            ];
+                            const d = dirs[Math.floor(Math.random() * 4)];
+                            this.moveEntity(entity, d[0], d[1]);
+                        }
+                    }
+                    if (entity.type === 'virus_entity') {
+                        if (entity.moveCooldown > 0) continue;
+                        entity.moveCooldown = 0.8 + Math.random() * 0.6;
+                        const pd = this.dist(entity.x, entity.y, this.state.playerX, this.state.playerY);
+                        if (pd <= 7 && !repelled) this.moveEntityTowards(entity, this.state.playerX, this.state
+                            .playerY);
+                        else if (Math.random() < 0.3 && !repelled) {
+                            const dirs = [
+                                [0, -1],
+                                [1, 0],
+                                [0, 1],
+                                [-1, 0]
+                            ];
+                            const d = dirs[Math.floor(Math.random() * 4)];
+                            this.moveEntity(entity, d[0], d[1]);
+                        }
+                        if (pd <= 1 && !this.state.isInvincible && !this.state.isShielded) {
+                            const effectType = Math.random() < 0.5 ? 'slow' : 'bleed';
+                            this.state.virusEffectTime = 15;
+                            this.state.virusEffectType = effectType;
+                            this.state.virusBleedAccum = 0;
+                            this.addNotification(effectType === 'slow' ? '🦠 感染病毒！减速15秒！' : '🦠 感染病毒！流血15秒！',
+                                'danger');
+                            this.updateMoveTimings();
+                            this.updateHealthDisplay();
+                            entity.hp = 0;
+                        }
+                    }
+                    if (entity.type === 'boss' && this.state.bossAwakened && !entity.sleeping && !repelled) {
+                        if (entity.moveCooldown > 0) continue;
+                        entity.moveCooldown = entity.baseMoveCooldown || 0.48;
+                        entity.moveCooldown += Math.random() * 0.32;
+                        this.moveEntityTowards(entity, this.state.playerX, this.state.playerY);
+                    }
+                    if (['pet', 'skeleton_soldier', 'skeleton_king'].includes(entity.type)) {
+                        if (entity.moveCooldown > 0) continue;
+                        entity.moveCooldown = 0.5 + Math.random() * 0.3;
+                        const nearbyEnemy = this.findNearestEnemy(entity);
+                        if (nearbyEnemy && this.dist(entity.x, entity.y, nearbyEnemy.x, nearbyEnemy.y) <= 5) this
+                            .moveEntityTowards(entity, nearbyEnemy.x, nearbyEnemy.y);
+                        else { const pd2 = this.dist(entity.x, entity.y, this.state.playerX, this.state.playerY); if (
+                                pd2 > 2) this.moveEntityTowards(entity, this.state.playerX, this.state.playerY); }
+                    }
+                }
+                this.processEntityCombat(dt);
+                this.cleanDeadEntities();
+            },
+
+            findNearestEnemy(entity) {
+                let nearest = null,
+                    minDist = Infinity;
+                for (const other of this.state.entities) {
+                    if (['ghost', 'boss', 'monster', 'virus_entity'].includes(other.type) && other.hp > 0) { const d =
+                            this.dist(entity.x, entity.y, other.x, other.y); if (d < minDist) { minDist = d;
+                            nearest = other; } }
+                }
+                return nearest;
+            },
+            processEntityCombat(dt) {
+                const playerX = this.state.playerX,
+                    playerY = this.state.playerY;
+                for (const entity of this.state.entities) {
+                    if (entity.hp <= 0 || entity.frozen > 0) continue;
+                    if (['ghost', 'monster'].includes(entity.type)) {
+                        const d = this.dist(entity.x, entity.y, playerX, playerY);
+                        const repelled = this.state.repelTime > 0 && d <= 5;
+                        if (d <= 1 && !this.state.isInvincible && !this.state.isShielded && !repelled) {
+                            if (entity.type === 'ghost') { const ignoredByGhost = this.state.disguiseTime > 0 || this
+                                    .state.isImmuneToGhosts; if (!ignoredByGhost) { entity.dmgAccum = (entity
+                                        .dmgAccum || 0) + dt * entity.attackDmg; if (entity.dmgAccum >= 1) { const
+                                            dmgDealt = Math.floor(entity.dmgAccum);
+                                        entity.dmgAccum -= dmgDealt;
+                                        this.takeDamage(dmgDealt, 'ghost'); } } } else if (entity.type ===
+                                'monster') { entity.dmgAccum = (entity.dmgAccum || 0) + dt * entity.attackDmg; if (
+                                    entity.dmgAccum >= 0.5) { const dmgDealt = Math.floor(entity.dmgAccum * 2) /
+                                    2;
+                                    entity.dmgAccum -= dmgDealt;
+                                    this.takeDamage(dmgDealt, 'monster');
+                                    this.state.blindTime = 10;
+                                    this.config.blindOverlay.classList.add('active');
+                                    this.updateHealthDisplay();
+                                    this.addNotification('👾 受到怪物攻击！失明10秒！', 'danger'); } }
+                        }
+                    }
+                    if (['pet', 'skeleton_soldier', 'skeleton_king'].includes(entity.type)) {
+                        const nearbyEnemy = this.findNearestEnemy(entity);
+                        if (nearbyEnemy && this.dist(entity.x, entity.y, nearbyEnemy.x, nearbyEnemy.y) <= 1) { entity
+                                .dmgAccum = (entity.dmgAccum || 0) + dt * entity.attackDmg; if (entity.dmgAccum >=
+                                    entity.attackDmg * 0.8) { const dmgDealt = entity.type === 'skeleton_king' ?
+                                        entity.attackDmg : Math.floor(entity.dmgAccum);
+                                entity.dmgAccum -= dmgDealt;
+                                nearbyEnemy.hp -= dmgDealt; if (nearbyEnemy.hp <= 0) nearbyEnemy.hp = 0; } }
+                    }
+                }
+            },
+            cleanDeadEntities() {
+                for (let i = this.state.entities.length - 1; i >= 0; i--) {
+                    const entity = this.state.entities[i];
+                    if (entity.hp <= 0 && ['ghost', 'boss', 'monster', 'virus_entity'].includes(entity.type)) {
+                        this.state.entities.splice(i, 1);
+                        if (entity.type === 'boss') { this.addNotification('👽 Boss已被击败！', 'highlight');
+                            this.state.bossFightTimer = 0;
+                            this.updateHealthDisplay(); }
+                        if (entity.type === 'monster') this.addNotification('👾 怪物被消灭！', 'success');
+                    }
+                }
+            },
+            moveEntity(entity, dx, dy) {
+                const nx = entity.x + dx;
+                const ny = entity.y + dy;
+                if (nx < 0 || nx >= this.state.mapWidth || ny < 0 || ny >= this.state.mapHeight) return false;
+                if (this.state.map[ny][nx] === 1) return false;
+                for (const other of this.state.entities) { if (other !== entity && other.x === nx && other.y === ny)
+                        return false; }
+                if (nx === this.state.playerX && ny === this.state.playerY) return false;
+                entity.x = nx;
+                entity.y = ny;
+                return true;
+            },
+            moveEntityTowards(entity, tx, ty) {
+                const dx = tx - entity.x;
+                const dy = ty - entity.y;
+                let mx = 0,
+                    my = 0;
+                if (Math.abs(dx) > Math.abs(dy)) mx = dx > 0 ? 1 : -1;
+                else if (dy !== 0) my = dy > 0 ? 1 : -1;
+                else if (dx !== 0) mx = dx > 0 ? 1 : -1;
+                if (!this.moveEntity(entity, mx, my)) { if (mx !== 0 && !this.moveEntity(entity, 0, my)) this.moveEntity(
+                        entity, -mx, 0); }
+            },
+
+            render() {
+                const { ctx, canvas } = this.config;
+                const { playerX, playerY, viewRange, mapWidth, mapHeight } = this.state;
+                if (!ctx || !canvas || canvas.width <= 0 || canvas.height <= 0) return;
+                ctx.fillStyle = '#000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                const ts = this.config.tileSize;
+                const sx = Math.max(0, playerX - viewRange);
+                const ex = Math.min(mapWidth - 1, playerX + viewRange);
+                const sy = Math.max(0, playerY - viewRange);
+                const ey = Math.min(mapHeight - 1, playerY + viewRange);
+                const cols = ex - sx + 1;
+                const rows = ey - sy + 1;
+                const offsetX = (canvas.width - cols * ts) / 2;
+                const offsetY = (canvas.height - rows * ts) / 2;
+                for (let y = sy; y <= ey; y++) {
+                    for (let x = sx; x <= ex; x++) {
+                        const screenX = offsetX + (x - sx) * ts;
+                        const screenY = offsetY + (y - sy) * ts;
+                        const d = this.dist(playerX, playerY, x, y);
+                        if (d > viewRange + 0.5) continue;
+                        const brightness = Math.max(0.12, 1 - (d / viewRange) * 0.78);
+                        const terrain = this.state.map[y][x];
+                        let color,
+                            emoji = '';
+                        switch (terrain) {
+                            case 0:
+                                color =
+                                    `rgb(${Math.floor(140*brightness)},${Math.floor(110*brightness)},${Math.floor(70*brightness)})`;
+                                break;
+                            case 1:
+                                color =
+                                    `rgb(${Math.floor(90*brightness)},${Math.floor(70*brightness)},${Math.floor(40*brightness)})`;
+                                emoji = '█';
+                                break;
+                            case 2:
+                                color =
+                                    `rgb(${Math.floor(170*brightness)},${Math.floor(140*brightness)},${Math.floor(90*brightness)})`;
+                                break;
+                            case 3:
+                                color =
+                                    `rgb(${Math.floor(40*brightness)},${Math.floor(140*brightness)},${Math.floor(40*brightness)})`;
+                                emoji = '🚪';
+                                break;
+                        }
+                        ctx.fillStyle = color;
+                        ctx.fillRect(screenX, screenY, ts, ts);
+                        if (emoji) { ctx.fillStyle = `rgba(255,255,255,${0.85*brightness})`;
+                            ctx.font = `${Math.floor(ts*0.9)}px Arial`;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(emoji, screenX + ts / 2, screenY + ts / 2); }
+                    }
+                }
+                for (const tp of this.state.teleportPoints) {
+                    if (tp.x < sx || tp.x > ex || tp.y < sy || tp.y > ey) continue;
+                    const d = this.dist(playerX, playerY, tp.x, tp.y);
+                    if (d > viewRange + 0.5) continue;
+                    const brightness = Math.max(0.2, 1 - (d / viewRange) * 0.75);
+                    const sx2 = offsetX + (tp.x - sx) * ts;
+                    const sy2 = offsetY + (tp.y - sy) * ts;
+                    ctx.fillStyle = tp.active ? `rgba(200,150,255,${0.9*brightness})` :
+                        `rgba(150,150,150,${0.55*brightness})`;
+                    ctx.font = `${Math.floor(ts*0.8)}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('💟', sx2 + ts / 2, sy2 + ts / 2);
+                }
+                for (const item of this.state.items) {
+                    if (item.x < sx || item.x > ex || item.y < sy || item.y > ey) continue;
+                    const d = this.dist(playerX, playerY, item.x, item.y);
+                    if (d > viewRange + 0.5) continue;
+                    const brightness = Math.max(0.2, 1 - (d / viewRange) * 0.75);
+                    const sx2 = offsetX + (item.x - sx) * ts;
+                    const sy2 = offsetY + (item.y - sy) * ts;
+                    ctx.fillStyle = `rgba(255,255,255,${0.9*brightness})`;
+                    ctx.font = `${Math.floor(ts*0.85)}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(item.emoji, sx2 + ts / 2, sy2 + ts / 2);
+                }
+                for (const rp of this.state.respawnPoints) {
+                    if (rp.x < sx || rp.x > ex || rp.y < sy || rp.y > ey) continue;
+                    const d = this.dist(playerX, playerY, rp.x, rp.y);
+                    if (d > viewRange + 0.5) continue;
+                    const brightness = Math.max(0.2, 1 - (d / viewRange) * 0.75);
+                    const sx2 = offsetX + (rp.x - sx) * ts;
+                    const sy2 = offsetY + (rp.y - sy) * ts;
+                    ctx.fillStyle = rp.active ? `rgba(100,255,100,${0.9*brightness})` :
+                        `rgba(180,180,180,${0.55*brightness})`;
+                    ctx.font = `${Math.floor(ts*0.8)}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(rp.active ? '🤍' : '○', sx2 + ts / 2, sy2 + ts / 2);
+                }
+                for (const entity of this.state.entities) {
+                    if (entity.x < sx || entity.x > ex || entity.y < sy || entity.y > ey) continue;
+                    const d = this.dist(playerX, playerY, entity.x, entity.y);
+                    if (d > viewRange + 0.5) continue;
+                    const brightness = Math.max(0.2, 1 - (d / viewRange) * 0.75);
+                    const sx2 = offsetX + (entity.x - sx) * ts;
+                    const sy2 = offsetY + (entity.y - sy) * ts;
+                    let eColor = `rgba(255,255,255,${0.9*brightness})`;
+                    if (entity.type === 'boss' && entity.sleeping) eColor = `rgba(120,100,160,${0.55*brightness})`;
+                    if (entity.type === 'boss' && entity.warnTimer > 0 && !entity.sleeping) { const pulse = Math.sin(Date
+                            .now() / 120) * 0.35 + 0.65;
+                        eColor = `rgba(255,${Math.floor(50*pulse)},${Math.floor(50*pulse)},${0.95*brightness})`; }
+                    if (entity.type === 'boss' && this.state.bossAwakened && !entity.sleeping) { const pulse2 = Math.sin(
+                            Date.now() / 100) * 0.3 + 0.7;
+                        eColor = `rgba(255,${Math.floor(30*pulse2)},${Math.floor(30*pulse2)},${0.95*brightness})`; }
+                    if (entity.type === 'pet') eColor = `rgba(255,180,220,${0.9*brightness})`;
+                    if (['skeleton_soldier', 'skeleton_king'].includes(entity.type)) eColor =
+                        `rgba(200,220,240,${0.9*brightness})`;
+                    if (entity.frozen > 0) eColor = `rgba(150,200,255,${0.85*brightness})`;
+                    const hpRatio = entity.hp / entity.maxHp;
+                    const alpha = Math.max(0.25, hpRatio);
+                    ctx.fillStyle = eColor.replace(/[\d.]+\)$/, `${alpha*brightness})`);
+                    ctx.font = `${Math.floor(ts*0.9)}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    let displayEmoji = entity.emoji;
+                    if (entity.type === 'boss' && entity.sleeping) displayEmoji = '💤';
+                    ctx.fillText(displayEmoji, sx2 + ts / 2, sy2 + ts / 2);
+                    if (entity.type === 'boss' && entity.sleeping) { ctx.fillStyle =
+                            `rgba(180,160,220,${0.6*brightness})`;
+                        ctx.font = `${Math.floor(ts*0.5)}px Arial`;
+                        ctx.fillText('👽', sx2 + ts / 2, sy2 + ts / 2 - ts * 0.35); }
+                    if (entity.hp < entity.maxHp && entity.maxHp >= 5 && ['boss', 'ghost', 'monster', 'virus_entity',
+                            'pet', 'skeleton_soldier', 'skeleton_king'
+                        ].includes(entity.type)) { const barW = ts * 0.8,
+                            barH = 3,
+                            barX = sx2 + ts / 2 - barW / 2,
+                            barY = sy2 - 3;
+                        ctx.fillStyle = 'rgba(255,0,0,0.6)';
+                        ctx.fillRect(barX, barY, barW, barH);
+                        ctx.fillStyle = 'rgba(0,255,0,0.7)';
+                        ctx.fillRect(barX, barY, barW * hpRatio, barH); }
+                    if (entity.type === 'boss' && d <= 16 && !entity.sleeping) { ctx.strokeStyle =
+                            `rgba(255,30,30,${0.22*brightness})`;
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([4, 8]);
+                        ctx.beginPath();
+                        ctx.arc(sx2 + ts / 2, sy2 + ts / 2, 15 * ts, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.setLineDash([]); }
+                }
+                const psx = offsetX + (playerX - sx) * ts;
+                const psy = offsetY + (playerY - sy) * ts;
+                ctx.fillStyle = this.state.isInvincible || this.state.isShielded ? 'rgba(120,200,255,0.95)' :
+                    'rgba(255,255,255,0.95)';
+                ctx.font = `${Math.floor(ts*0.95)}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('😨', psx + ts / 2, psy + ts / 2);
+                if (this.state.repelTime > 0) {
+                    ctx.strokeStyle = 'rgba(180,130,50,0.5)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([6, 4]);
+                    ctx.beginPath();
+                    ctx.arc(psx + ts / 2, psy + ts / 2, 5 * ts, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+                ctx.strokeStyle = 'rgba(255,255,200,0.06)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(psx + ts / 2, psy + ts / 2, viewRange * ts, 0, Math.PI * 2);
+                ctx.stroke();
+            },
+
+            addNotification(msg, type) {
+                const now = Date.now();
+                if (now - (this.state._lastNotifTime || 0) < 60 && type === 'info') return;
+                this.state._lastNotifTime = now;
+                const container = document.getElementById('notification-container');
+                const div = document.createElement('div');
+                div.className = `notif notif-${type || 'info'}`;
+                const timeStr = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit',
+                    second: '2-digit' });
+                div.textContent = `[${timeStr}] ${msg}`;
+                container.appendChild(div);
+                while (container.children.length > this.config.notificationLimit) container.removeChild(container
+                    .firstChild);
+                container.scrollTop = container.scrollHeight;
+            },
+
+            showTutorial() { document.getElementById('tutorial-modal').classList.add('show');
+                this.state.isPaused = true;
+                this.stopContinuousMove(); },
+            hideTutorial() { document.getElementById('tutorial-modal').classList.remove('show');
+                this.state.isPaused = false;
+                this.startGame(); },
+
+            showSettings() {
+                document.getElementById('settings-modal').classList.add('show');
+                this.state.isPaused = true;
+                this.stopContinuousMove();
+                this.updateSettingsUI();
+            },
+            hideSettings() { document.getElementById('settings-modal').classList.remove('show');
+                this.state.isPaused = false; },
+            updateSettingsUI() {
+                const diffGroup = document.getElementById('diff-select-group');
+                if (!diffGroup) return;
+                diffGroup.innerHTML = '';
+                const diffs = [
+                    { v: -1, n: 'Lv.-1', cls: 'easy-diff' },
+                    { v: 1, n: 'Lv.1', cls: '' },
+                    { v: 2, n: 'Lv.2', cls: '' },
+                    { v: 3, n: 'Lv.3', cls: '' },
+                    { v: 4, n: 'Lv.4', cls: 'hard-diff' },
+                    { v: 5, n: 'Lv.5', cls: 'hard-diff' },
+                    { v: 6, n: 'Lv.6', cls: 'extreme-diff' },
+                ];
+                for (const d of diffs) {
+                    const btn = document.createElement('button');
+                    btn.className = `diff-option ${d.cls}`;
+                    btn.textContent = d.n;
+                    if (this.settings.difficultyLevel === d.v) btn.classList.add('selected');
+                    btn.addEventListener('click', () => { if (this.settings.difficultyLevel !== d.v) { this.settings
+                                .difficultyLevel = d.v;
+                            saveSettings(this.settings);
+                            this.addNotification(`难度切换至 ${this.getDifficultyConfig().name}，请重新开始`,
+                                'warning');
+                            this.restartGame(); }
+                        this.updateSettingsUI(); });
+                    diffGroup.appendChild(btn);
+                }
+                const autoNextBtn = document.getElementById('toggle-auto-next');
+                autoNextBtn.textContent = this.settings.autoNextLevel ? '开启' : '关闭';
+                autoNextBtn.className = 'settings-toggle ' + (this.settings.autoNextLevel ? 'on' : 'off');
+                const autoSaveBtn = document.getElementById('toggle-auto-save');
+                autoSaveBtn.textContent = this.settings.autoSave ? '开启' : '关闭';
+                autoSaveBtn.className = 'settings-toggle ' + (this.settings.autoSave ? 'on' : 'off');
+                document.getElementById('music-volume').value = this.settings.musicVolume;
+                document.getElementById('music-vol-val').textContent = this.settings.musicVolume + '%';
+                document.getElementById('sfx-volume').value = this.settings.sfxVolume;
+                document.getElementById('sfx-vol-val').textContent = this.settings.sfxVolume + '%';
+                this.applyMusicVolume();
+            },
+            toggleAutoNextLevel() {
+                this.settings.autoNextLevel = !this.settings.autoNextLevel;
+                saveSettings(this.settings);
+                this.updateSettingsUI();
+                this.addNotification('自动进入下一难度: ' + (this.settings.autoNextLevel ? '开启' : '关闭'), 'info');
+            },
+            toggleAutoSave() {
+                this.settings.autoSave = !this.settings.autoSave;
+                saveSettings(this.settings);
+                this.updateSettingsUI();
+                this.addNotification('自动保存: ' + (this.settings.autoSave ? '开启' : '关闭'), 'info');
+            },
+            updateMusicVolume(e) {
+                if (e) { this.settings.musicVolume = parseInt(e.target.value);
+                    document.getElementById('music-vol-val').textContent = this.settings.musicVolume + '%'; }
+                saveSettings(this.settings);
+                this.applyMusicVolume();
+            },
+            updateSfxVolume(e) {
+                if (e) { this.settings.sfxVolume = parseInt(e.target.value);
+                    document.getElementById('sfx-vol-val').textContent = this.settings.sfxVolume + '%'; }
+                saveSettings(this.settings);
+            },
+            applyMusicVolume() {
+                try {
+                    const bgMusic = document.getElementById('bg-music');
+                    if (bgMusic) bgMusic.volume = (this.settings.musicVolume || 40) / 100;
+                } catch (e) {}
+            },
+            confirmClearData() {
+                if (confirm('确定要清除所有本地数据吗？（包括设置、存档和排行榜）此操作不可撤销！')) {
+                    clearAllData();
+                    this.settings = loadSettings();
+                    this.updateSettingsUI();
+                    this.addNotification('所有数据已清除', 'warning');
+                }
+            },
+            showLeaderboard() {
+                document.getElementById('leaderboard-modal').classList.add('show');
+                document.getElementById('lb-diff-filter').value = String(this.settings.difficultyLevel);
+                this.refreshLeaderboardTable();
+            },
+            hideLeaderboard() { document.getElementById('leaderboard-modal').classList.remove('show'); },
+            refreshLeaderboardTable() {
+                const diff = parseInt(document.getElementById('lb-diff-filter').value);
+                const entries = loadLeaderboard(diff);
+                const container = document.getElementById('leaderboard-table-container');
+                if (entries.length === 0) { container.innerHTML =
+                        '<p style="color:#888;margin:20px;">暂无通关记录</p>'; return; }
+                let html =
+                    '<table class="leaderboard-table"><thead><tr><th>排名</th><th>时间</th><th>日期</th><th>钥匙</th><th>生命</th><th>探索</th></tr></thead><tbody>';
+                entries.forEach((entry, i) => {
+                    const rankClass = i === 0 ? 'rank-1' : i === 1 ? 'rank-2' : i === 2 ? 'rank-3' : '';
+                    const timeStr = `${Math.floor(entry.time/60)}分${Math.floor(entry.time%60)}秒`;
+                    const dateStr = entry.date ? new Date(entry.date).toLocaleDateString() : '未知';
+                    html +=
+                        `<tr><td class="${rankClass}">#${i+1}</td><td>${timeStr}</td><td>${dateStr}</td><td>${entry.keys||5}/${5}</td><td>${entry.health||0}</td><td>${entry.explored||0}</td></tr>`;
+                });
+                html += '</tbody></table>';
+                container.innerHTML = html;
+            },
+
+            startGame() {
+                this.state.isRunning = true;
+                this.state.gameStartTime = Date.now();
+                this.state.isPaused = false;
+                this.applyDifficultyToState();
+                this.updateHealthDisplay();
+                this.updateInventoryDisplay();
+                this.updateMoveTimings();
+                this.updateTeleportUI();
+                this.updateDifficultyTag();
+                this.addNotification('🏚️ 你醒来发现自己身处无尽的黄色走廊中...', 'info');
+                this.addNotification(`🎯 难度: ${this.getDifficultyName()} | 收集5把🔑钥匙合成🗝，找到出口🚪逃离`, 'info');
+                this.addNotification('💤 地图中心的Boss正在沉睡，获得出口钥匙后才会苏醒', 'info');
+                this.gameLoop();
+                this.saveGame();
+            },
+
+            restartGame() {
+                this.stopContinuousMove();
+                this.state.directionState = { up: false, down: false, left: false, right: false };
+                this.state.moveDirection = { dx: 0, dy: 0 };
+                document.querySelectorAll('.ctrl-btn.pressed').forEach(b => b.classList.remove('pressed'));
+                const preservedDifficulty = this.settings.difficultyLevel;
+                Object.assign(this.state, {
+                    isRunning: false,
+                    isPaused: false,
+                    playerX: 0,
+                    playerY: 0,
+                    inventory: [],
+                    selectedSlot: -1,
+                    keysCollected: 0,
+                    totalKeys: 5,
+                    exploredTiles: new Set(),
+                    respawnPoints: [],
+                    activeRespawns: [],
+                    entities: [],
+                    items: [],
+                    map: [],
+                    mapWidth: 100,
+                    mapHeight: 100,
+                    isInvincible: false,
+                    invincibleTime: 0,
+                    isImmuneToGhosts: false,
+                    immuneTime: 0,
+                    isShielded: false,
+                    shieldTime: 0,
+                    gameStartTime: 0,
+                    gameTime: 0,
+                    exitX: -1,
+                    exitY: -1,
+                    directionState: { up: false, down: false, left: false, right: false },
+                    moveDirection: { dx: 0, dy: 0 },
+                    moveIntervalId: null,
+                    bossAwakened: false,
+                    hasExitKey: false,
+                    speedBoostTime: 0,
+                    virusEffectTime: 0,
+                    virusEffectType: null,
+                    virusBleedAccum: 0,
+                    disguiseTime: 0,
+                    globalLightTime: 0,
+                    blindTime: 0,
+                    skateboardActive: false,
+                    bossFightTimer: 0,
+                    bossFightRequired: 30,
+                    teleportPoints: [],
+                    encryptedChestPasswords: {},
+                    repelTime: 0,
+                    stinkTime: 0,
+                    teleportDisabled: false,
+                    respawnDisabled: false,
+                    _lastNotifTime: 0,
+                    _lastFrameTime: 0,
+                    _pendingEncryptedChestIndex: undefined,
+                    _saveDebounce: null,
+                });
+                this.settings.difficultyLevel = preservedDifficulty;
+                this.applyDifficultyToState();
+                this.config.lightOverlay.style.opacity = '1';
+                this.config.blindOverlay.classList.remove('active');
+                document.getElementById('notification-container').innerHTML = '';
+                document.getElementById('btn-skateboard-toggle').style.display = 'none';
+                document.getElementById('btn-skateboard-toggle').classList.remove('active-toggle');
+                document.getElementById('btn-skateboard-toggle').textContent = '🛹取下';
+                document.querySelectorAll('.modal').forEach(m => m.classList.remove('show'));
+                this.initInventoryGrid();
+                this.generateMap();
+                this.generateGameObjects();
+                this.updateHealthDisplay();
+                this.updateInventoryDisplay();
+                this.updateLightPosition();
+                this.updateTeleportUI();
+                this.updateDifficultyTag();
+                this.updateMoveTimings();
+                this.resizeCanvas();
+                this.startGame();
+            },
+
+            winGame() {
+                const wonTime = Math.floor((Date.now() - this.state.gameStartTime) / 1000);
+                const entry = {
+                    time: wonTime,
+                    date: new Date().toISOString(),
+                    keys: this.state.keysCollected,
+                    health: this.state.health,
+                    explored: this.state.exploredTiles.size,
+                    difficulty: this.settings.difficultyLevel,
+                };
+                addLeaderboardEntry(this.settings.difficultyLevel, entry);
+                this.gameOver(true);
+            },
+            gameOver(won) {
+                this.state.isRunning = false;
+                this.state.isPaused = true;
+                this.stopContinuousMove();
+                this.state.directionState = { up: false, down: false, left: false, right: false };
+                this.state.moveDirection = { dx: 0, dy: 0 };
+                document.querySelectorAll('.ctrl-btn.pressed').forEach(b => b.classList.remove('pressed'));
+                document.getElementById('gameover-title').textContent = won ? '🎉 逃脱成功！' : '💀 游戏结束';
+                const wonTime = Math.floor((Date.now() - this.state.gameStartTime) / 1000);
+                document.getElementById('gameover-stats').innerHTML = `
+                    <p>${won ? '你成功逃离了后室！' : '你未能逃离后室...'}</p>
+                    <p>🎮 难度: ${this.getDifficultyName()}</p>
+                    <p>⏱️ 游戏时间: ${Math.floor(wonTime/60)}分${Math.floor(wonTime%60)}秒</p>
+                    <p>🔑 收集钥匙: ${this.state.keysCollected}/${this.state.totalKeys}</p>
+                    <p>🗝 出口钥匙: ${this.state.hasExitKey?'已合成':'未合成'}</p>
+                    <p>👽 Boss苏醒: ${this.state.bossAwakened?'是':'否'}</p>
+                    <p>❤️ 剩余生命: ${this.state.health}</p>
+                    <p>🗺️ 已探索: ${this.state.exploredTiles.size}/${this.state.mapWidth*this.state.mapHeight} 格</p>
+                    <p>👻 鬼魂数量: ${this.state.entities.filter(e=>e.type==='ghost').length}</p>
+                    <p>👾 怪物数量: ${this.state.entities.filter(e=>e.type==='monster').length}</p>
+                    <p>💕 宠物数量: ${this.state.entities.filter(e=>e.type==='pet').length}</p>
+                    <p>💀 骷髅数量: ${this.state.entities.filter(e=>['skeleton_soldier','skeleton_king'].includes(e.type)).length}</p>
+                `;
+                document.getElementById('gameover-modal').classList.add('show');
+                const nextDiffBtn = document.getElementById('gameover-next-diff');
+                if (won && this.settings.autoNextLevel && this.settings.difficultyLevel < 6) {
+                    nextDiffBtn.style.display = 'inline-block';
+                    nextDiffBtn.textContent =
+                        `进入下一难度 (Lv.${this.settings.difficultyLevel>=0?this.settings.difficultyLevel+1:1})`;
+                } else if (won && !this.settings.autoNextLevel && this.settings.difficultyLevel < 6) {
+                    nextDiffBtn.style.display = 'inline-block';
+                    nextDiffBtn.textContent =
+                        `手动进入下一难度 (Lv.${this.settings.difficultyLevel>=0?this.settings.difficultyLevel+1:1})`;
+                } else {
+                    nextDiffBtn.style.display = 'none';
+                }
+                this.clearSave();
+            },
+            handleGameoverRestart() {
+                document.getElementById('gameover-modal').classList.remove('show');
+                this.restartGame();
+            },
+            handleGameoverNextDiff() {
+                document.getElementById('gameover-modal').classList.remove('show');
+                if (this.settings.difficultyLevel < 6) {
+                    this.settings.difficultyLevel = this.settings.difficultyLevel >= 0 ? this.settings
+                        .difficultyLevel + 1 : 1;
+                    saveSettings(this.settings);
+                }
+                this.restartGame();
+            },
+
+            saveGame() {
+                if (!this.settings.autoSave) return;
+                if (this.state._saveDebounce) clearTimeout(this.state._saveDebounce);
+                this.state._saveDebounce = setTimeout(() => {
+                    try {
+                        if (!this.state.isRunning) return;
+                        const saveData = {
+                            difficultyLevel: this.settings.difficultyLevel,
+                            playerX: this.state.playerX,
+                            playerY: this.state.playerY,
+                            health: this.state.health,
+                            maxHealth: this.state.maxHealth,
+                            inventory: this.state.inventory.map(i => ({ type: i.type, emoji: i.emoji,
+                                count: i.count })),
+                            selectedSlot: this.state.selectedSlot,
+                            keysCollected: this.state.keysCollected,
+                            exploredTiles: [...this.state.exploredTiles],
+                            respawnPoints: this.state.respawnPoints.map(r => ({ x: r.x, y: r.y,
+                                active: r.active })),
+                            activeRespawns: this.state.activeRespawns.map(r => ({ x: r.x, y: r.y })),
+                            entities: this.state.entities.map(e => ({ type: e.type, emoji: e.emoji, x: e.x,
+                                y: e.y, hp: e.hp, maxHp: e.maxHp, patrolX: e.patrolX, patrolY: e.patrolY,
+                                state: e.state, targetX: e.targetX, targetY: e.targetY,
+                                attackCooldown: e.attackCooldown, moveCooldown: e.moveCooldown,
+                                attackDmg: e.attackDmg, attackInterval: e.attackInterval,
+                                dmgAccum: e.dmgAccum, frozen: e.frozen, sleeping: e.sleeping,
+                                baseMoveCooldown: e.baseMoveCooldown, warnTimer: e.warnTimer })),
+                            items: this.state.items.map(it => ({ type: it.type, emoji: it.emoji, x: it.x,
+                                y: it.y, opened: it.opened, password: it.password, chestId: it
+                                    .chestId, content: it.content, isPasswordNote: it.isPasswordNote,
+                                id: it.id })),
+                            map: this.state.map,
+                            mapWidth: this.state.mapWidth,
+                            mapHeight: this.state.mapHeight,
+                            exitX: this.state.exitX,
+                            exitY: this.state.exitY,
+                            bossAwakened: this.state.bossAwakened,
+                            hasExitKey: this.state.hasExitKey,
+                            speedBoostTime: this.state.speedBoostTime,
+                            virusEffectTime: this.state.virusEffectTime,
+                            virusEffectType: this.state.virusEffectType,
+                            virusBleedAccum: this.state.virusBleedAccum,
+                            disguiseTime: this.state.disguiseTime,
+                            globalLightTime: this.state.globalLightTime,
+                            blindTime: this.state.blindTime,
+                            skateboardActive: this.state.skateboardActive,
+                            bossFightTimer: this.state.bossFightTimer,
+                            teleportPoints: this.state.teleportPoints.map(t => ({ x: t.x, y: t.y,
+                                active: t.active, cooldown: t.cooldown, name: t.name })),
+                            encryptedChestPasswords: this.state.encryptedChestPasswords,
+                            repelTime: this.state.repelTime,
+                            stinkTime: this.state.stinkTime,
+                            teleportDisabled: this.state.teleportDisabled,
+                            respawnDisabled: this.state.respawnDisabled,
+                            gameStartTime: this.state.gameStartTime,
+                            gameTime: this.state.gameTime,
+                            isInvincible: this.state.isInvincible,
+                            invincibleTime: this.state.invincibleTime,
+                            isImmuneToGhosts: this.state.isImmuneToGhosts,
+                            immuneTime: this.state.immuneTime,
+                            isShielded: this.state.isShielded,
+                            shieldTime: this.state.shieldTime,
+                        };
+                        localStorage.setItem(STORAGE_KEY_SAVE, JSON.stringify(saveData));
+                    } catch (e) {}
+                    this.state._saveDebounce = null;
+                }, 400);
+            },
+            clearSave() {
+                try { localStorage.removeItem(STORAGE_KEY_SAVE); } catch (e) {}
+            },
+            tryLoadSave() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY_SAVE);
+                    if (!raw) return;
+                    const saveData = JSON.parse(raw);
+                    if (saveData.difficultyLevel !== this.settings.difficultyLevel) {
+                        this.clearSave();
+                        return;
+                    }
+                    this.settings.difficultyLevel = saveData.difficultyLevel;
+                    this.applyDifficultyToState();
+                    this.state.playerX = saveData.playerX;
+                    this.state.playerY = saveData.playerY;
+                    this.state.health = saveData.health;
+                    this.state.maxHealth = saveData.maxHealth;
+                    this.state.inventory = saveData.inventory || [];
+                    this.state.selectedSlot = saveData.selectedSlot || -1;
+                    this.state.keysCollected = saveData.keysCollected || 0;
+                    this.state.exploredTiles = new Set(saveData.exploredTiles || []);
+                    this.state.respawnPoints = saveData.respawnPoints || [];
+                    this.state.activeRespawns = saveData.activeRespawns || [];
+                    this.state.entities = (saveData.entities || []).map(e => ({ ...e }));
+                    this.state.items = (saveData.items || []).map(it => ({ ...it }));
+                    this.state.map = saveData.map;
+                    this.state.mapWidth = saveData.mapWidth;
+                    this.state.mapHeight = saveData.mapHeight;
+                    this.state.exitX = saveData.exitX;
+                    this.state.exitY = saveData.exitY;
+                    this.state.bossAwakened = saveData.bossAwakened || false;
+                    this.state.hasExitKey = saveData.hasExitKey || false;
+                    this.state.speedBoostTime = saveData.speedBoostTime || 0;
+                    this.state.virusEffectTime = saveData.virusEffectTime || 0;
+                    this.state.virusEffectType = saveData.virusEffectType || null;
+                    this.state.virusBleedAccum = saveData.virusBleedAccum || 0;
+                    this.state.disguiseTime = saveData.disguiseTime || 0;
+                    this.state.globalLightTime = saveData.globalLightTime || 0;
+                    this.state.blindTime = saveData.blindTime || 0;
+                    this.state.skateboardActive = saveData.skateboardActive || false;
+                    this.state.bossFightTimer = saveData.bossFightTimer || 0;
+                    this.state.teleportPoints = saveData.teleportPoints || [];
+                    this.state.encryptedChestPasswords = saveData.encryptedChestPasswords || {};
+                    this.state.repelTime = saveData.repelTime || 0;
+                    this.state.stinkTime = saveData.stinkTime || 0;
+                    this.state.teleportDisabled = saveData.teleportDisabled || false;
+                    this.state.respawnDisabled = saveData.respawnDisabled || false;
+                    this.state.gameStartTime = saveData.gameStartTime || Date.now();
+                    this.state.gameTime = saveData.gameTime || 0;
+                    this.state.isInvincible = saveData.isInvincible || false;
+                    this.state.invincibleTime = saveData.invincibleTime || 0;
+                    this.state.isImmuneToGhosts = saveData.isImmuneToGhosts || false;
+                    this.state.immuneTime = saveData.immuneTime || 0;
+                    this.state.isShielded = saveData.isShielded || false;
+                    this.state.shieldTime = saveData.shieldTime || 0;
+                    this.state._lastFrameTime = 0;
+                    this.state._pendingEncryptedChestIndex = undefined;
+                    this.state._saveDebounce = null;
+                    this.updateHealthDisplay();
+                    this.updateInventoryDisplay();
+                    this.updateLightPosition();
+                    this.updateTeleportUI();
+                    this.updateDifficultyTag();
+                    this.updateMoveTimings();
+                    if (this.state.skateboardActive) {
+                        document.getElementById('btn-skateboard-toggle').style.display = 'inline-block';
+                        document.getElementById('btn-skateboard-toggle').classList.add('active-toggle');
+                        document.getElementById('btn-skateboard-toggle').textContent = '🛹取下';
+                    }
+                    if (this.state.blindTime > 0) this.config.blindOverlay.classList.add('active');
+                    if (this.state.globalLightTime > 0) this.config.lightOverlay.style.opacity = '0';
+                    this.addNotification('📂 存档已加载！继续游戏', 'success');
+                    this.state.isRunning = true;
+                    this.state.isPaused = false;
+                    this.gameLoop();
+                    this.tryStartMusic();
+                } catch (e) { this.clearSave(); }
+            },
+
+            tryStartMusic() {
+                try {
+                    const bgMusic = document.getElementById('bg-music');
+                    if (bgMusic && bgMusic.paused) {
+                        bgMusic.volume = (this.settings.musicVolume || 40) / 100;
+                        const playPromise = bgMusic.play();
+                        if (playPromise) playPromise.catch(() => {});
+                    }
+                } catch (e) {}
+            },
+
+            gameLoop(timestamp) {
+                if (!this.state.isRunning) return;
+                if (!this.state._lastFrameTime) this.state._lastFrameTime = timestamp;
+                let dt = (timestamp - this.state._lastFrameTime) / 1000;
+                if (dt <= 0) dt = 0.016;
+                if (dt > 0.2) dt = 0.2;
+                this.state._lastFrameTime = timestamp;
+                if (!this.state.isPaused) {
+                    this.state.gameTime = Math.floor((Date.now() - this.state.gameStartTime) / 1000);
+                    if (this.state.isInvincible) { this.state.invincibleTime -= dt; if (this.state
+                            .invincibleTime <= 0) { this.state.isInvincible = false;
+                            this.state.invincibleTime = 0;
+                            this.updateHealthDisplay();
+                            this.addNotification('无敌时间结束', 'info'); } }
+                    if (this.state.isImmuneToGhosts) { this.state.immuneTime -= dt; if (this.state.immuneTime <=
+                            0) { this.state.isImmuneToGhosts = false;
+                            this.state.immuneTime = 0;
+                            this.updateHealthDisplay();
+                            this.addNotification('鬼魂免疫结束', 'info'); } }
+                    if (this.state.isShielded) { this.state.shieldTime -= dt; if (this.state.shieldTime <= 0) { this
+                                .state.isShielded = false;
+                            this.state.shieldTime = 0;
+                            this.updateHealthDisplay();
+                            this.addNotification('护盾效果结束', 'info'); } }
+                    if (this.state.speedBoostTime > 0) { this.state.speedBoostTime -= dt; if (this.state
+                            .speedBoostTime <= 0) { this.state.speedBoostTime = 0;
+                            this.updateMoveTimings();
+                            this.updateHealthDisplay();
+                            this.addNotification('饺子加速效果结束', 'info'); } }
+                    if (this.state.stinkTime > 0) { this.state.stinkTime -= dt; if (this.state.stinkTime <= 0) { this
+                                .state.stinkTime = 0;
+                            this.updateMoveTimings();
+                            this.updateHealthDisplay(); } }
+                    if (this.state.repelTime > 0) { this.state.repelTime -= dt; if (this.state.repelTime <= 0) { this
+                                .state.repelTime = 0;
+                            this.updateHealthDisplay();
+                            this.addNotification('💩 排斥效果结束', 'info'); } }
+                    if (this.state.virusEffectTime > 0) { this.state.virusEffectTime -= dt; if (this.state
+                            .virusEffectType === 'bleed') { this.state.virusBleedAccum += dt; if (this.state
+                                .virusBleedAccum >= 1.0) { this.state.virusBleedAccum -= 1.0; if (!this.state
+                                    .isInvincible && !this.state.isShielded) { this.state.health = Math.max(0,
+                                        this.state.health - 0.5);
+                                    this.updateHealthDisplay();
+                                    this.addNotification('🩸 病毒流血效果：失去0.5❤️', 'danger'); if (this.state
+                                        .health <= 0) this.playerDeath(); } } } if (this.state.virusEffectTime <=
+                            0) { this.state.virusEffectTime = 0;
+                            this.state.virusEffectType = null;
+                            this.state.virusBleedAccum = 0;
+                            this.updateMoveTimings();
+                            this.updateHealthDisplay();
+                            this.addNotification('病毒效果消退', 'info'); } }
+                    if (this.state.disguiseTime > 0) { this.state.disguiseTime -= dt; if (this.state.disguiseTime <=
+                            0) { this.state.disguiseTime = 0;
+                            this.updateHealthDisplay();
+                            this.addNotification('伪装效果结束', 'info'); } }
+                    if (this.state.blindTime > 0) { this.state.blindTime -= dt; if (this.state.blindTime <= 0) { this
+                                .state.blindTime = 0;
+                            this.config.blindOverlay.classList.remove('active');
+                            this.updateHealthDisplay();
+                            this.addNotification('失明效果消失', 'info'); } }
+                    if (this.state.globalLightTime > 0) { this.state.globalLightTime -= dt; if (this.state
+                            .globalLightTime <= 0) { this.state.globalLightTime = 0;
+                            this.config.lightOverlay.style.opacity = '1';
+                            this.updateHealthDisplay();
+                            this.addNotification('全局光亮结束', 'info'); } }
+                    if (this.state.bossAwakened && this.state.bossFightTimer > 0) { this.state.bossFightTimer -=
+                            dt; if (this.state.bossFightTimer <= 0) { this.state.bossFightTimer = 0;
+                            this.updateHealthDisplay();
+                            this.addNotification('⚡ Boss战斗计时结束！现在可以逃离了！', 'highlight'); } }
+                    for (const tp of this.state.teleportPoints) { if (tp.cooldown > 0) { tp.cooldown -= dt; if (tp
+                                .cooldown < 0) tp.cooldown = 0; } }
+                    this.updateTeleportUI();
+                    this.updateEntities(dt);
+                    this.checkEntityInteraction();
+                    this.updateMoveTimings();
+                }
+                this.render();
+                requestAnimationFrame((t) => this.gameLoop(t));
+            },
+        };
+
+        Game.init();
+        if (typeof window !== 'undefined') window.BackroomsGame = Game;
+    })();
+</script>
+</body>
+</html>
